@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Wasel"
 
-include(":app")
+include(":app", ":core", ":customer", ":merchant", ":driver")

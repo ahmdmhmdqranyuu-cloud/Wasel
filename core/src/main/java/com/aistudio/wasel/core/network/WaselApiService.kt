@@ -1,0 +1,168 @@
+package com.aistudio.wasel.core.network
+
+import com.aistudio.wasel.core.model.AcceptOrderRequest
+import com.aistudio.wasel.core.model.AuthResponse
+import com.aistudio.wasel.core.model.AvailabilityRequest
+import com.aistudio.wasel.core.model.CategoriesResponse
+import com.aistudio.wasel.core.model.CreateOrderRequest
+import com.aistudio.wasel.core.model.CreateOrderResponse
+import com.aistudio.wasel.core.model.CreateProductRequest
+import com.aistudio.wasel.core.model.CreateStoreRequest
+import com.aistudio.wasel.core.model.DeviceTokenRequest
+import com.aistudio.wasel.core.model.DriverEarningsResponse
+import com.aistudio.wasel.core.model.DriverProfileResponse
+import com.aistudio.wasel.core.model.HealthResponse
+import com.aistudio.wasel.core.model.IdStatusResponse
+import com.aistudio.wasel.core.model.LocationUpdateRequest
+import com.aistudio.wasel.core.model.LoginRequest
+import com.aistudio.wasel.core.model.MerchantReportResponse
+import com.aistudio.wasel.core.model.NotificationsResponse
+import com.aistudio.wasel.core.model.OkResponse
+import com.aistudio.wasel.core.model.OrderTrackingResponse
+import com.aistudio.wasel.core.model.OrdersResponse
+import com.aistudio.wasel.core.model.ProductsResponse
+import com.aistudio.wasel.core.model.ReasonRequest
+import com.aistudio.wasel.core.model.RegisterRequest
+import com.aistudio.wasel.core.model.ReviewRequest
+import com.aistudio.wasel.core.model.ReviewResponse
+import com.aistudio.wasel.core.model.StoresResponse
+import com.aistudio.wasel.core.model.UpdateProductRequest
+import com.aistudio.wasel.core.model.UpdateStoreRequest
+import com.aistudio.wasel.core.model.UploadResponse
+import com.aistudio.wasel.core.model.ZonesResponse
+import okhttp3.MultipartBody
+import retrofit2.http.Body
+import retrofit2.http.DELETE
+import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+import retrofit2.http.Part
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+interface WaselApiService {
+    @GET("v1/health")
+    suspend fun health(): HealthResponse
+
+    // Auth & Devices
+    @POST("v1/auth/register")
+    suspend fun register(@Body body: RegisterRequest): AuthResponse
+
+    @POST("v1/auth/login")
+    suspend fun login(@Body body: LoginRequest): AuthResponse
+
+    @POST("v1/devices/register")
+    suspend fun registerDevice(@Body body: DeviceTokenRequest): OkResponse
+
+    @GET("v1/notifications")
+    suspend fun getNotifications(): NotificationsResponse
+
+    // Public catalog
+    @GET("v1/categories")
+    suspend fun getCategories(): CategoriesResponse
+
+    @GET("v1/zones")
+    suspend fun getZones(): ZonesResponse
+
+    @GET("v1/stores")
+    suspend fun getStores(
+        @Query("categoryId") categoryId: String? = null,
+        @Query("q") q: String? = null,
+    ): StoresResponse
+
+    @GET("v1/stores/{id}/products")
+    suspend fun getStoreProducts(@Path("id") storeId: String): ProductsResponse
+
+    // Customer orders
+    @POST("v1/orders")
+    suspend fun createOrder(@Body body: CreateOrderRequest): CreateOrderResponse
+
+    @GET("v1/orders/my")
+    suspend fun getMyOrders(): OrdersResponse
+
+    @GET("v1/orders/{id}/tracking")
+    suspend fun getOrderTracking(@Path("id") orderId: String): OrderTrackingResponse
+
+    @POST("v1/orders/{id}/cancel")
+    suspend fun cancelOrder(@Path("id") orderId: String, @Body body: ReasonRequest): OkResponse
+
+    @POST("v1/orders/{id}/review")
+    suspend fun reviewOrder(@Path("id") orderId: String, @Body body: ReviewRequest): ReviewResponse
+
+    // Merchant
+    @GET("v1/merchant/stores")
+    suspend fun getMerchantStores(): StoresResponse
+
+    @POST("v1/merchant/stores")
+    suspend fun createStore(@Body body: CreateStoreRequest): IdStatusResponse
+
+    @PATCH("v1/merchant/stores/{id}")
+    suspend fun updateStore(@Path("id") storeId: String, @Body body: UpdateStoreRequest): OkResponse
+
+    @GET("v1/merchant/stores/{id}/products")
+    suspend fun getMerchantProducts(@Path("id") storeId: String): ProductsResponse
+
+    @POST("v1/merchant/stores/{id}/products")
+    suspend fun createProduct(@Path("id") storeId: String, @Body body: CreateProductRequest): IdStatusResponse
+
+    @PATCH("v1/merchant/products/{id}")
+    suspend fun updateProduct(@Path("id") productId: String, @Body body: UpdateProductRequest): OkResponse
+
+    @DELETE("v1/merchant/products/{id}")
+    suspend fun deleteProduct(@Path("id") productId: String): OkResponse
+
+    @GET("v1/merchant/orders")
+    suspend fun getMerchantOrders(): OrdersResponse
+
+    @POST("v1/orders/{id}/accept")
+    suspend fun acceptOrder(@Path("id") orderId: String, @Body body: AcceptOrderRequest): OkResponse
+
+    @POST("v1/orders/{id}/reject")
+    suspend fun rejectOrder(@Path("id") orderId: String, @Body body: ReasonRequest): OkResponse
+
+    @POST("v1/orders/{id}/prepare")
+    suspend fun prepareOrder(@Path("id") orderId: String): OkResponse
+
+    @POST("v1/orders/{id}/ready")
+    suspend fun markOrderReady(@Path("id") orderId: String): OkResponse
+
+    @GET("v1/merchant/reports")
+    suspend fun getMerchantReports(): MerchantReportResponse
+
+    // Driver
+    @GET("v1/driver/profile")
+    suspend fun getDriverProfile(): DriverProfileResponse
+
+    @PATCH("v1/driver/availability")
+    suspend fun updateDriverAvailability(@Body body: AvailabilityRequest): OkResponse
+
+    @POST("v1/driver/location")
+    suspend fun updateDriverLocation(@Body body: LocationUpdateRequest): OkResponse
+
+    @GET("v1/driver/orders/available")
+    suspend fun getAvailableDriverOrders(): OrdersResponse
+
+    @GET("v1/driver/orders/assigned")
+    suspend fun getAssignedDriverOrders(): OrdersResponse
+
+    @GET("v1/driver/earnings")
+    suspend fun getDriverEarnings(): DriverEarningsResponse
+
+    @POST("v1/orders/{id}/claim")
+    suspend fun claimOrder(@Path("id") orderId: String): OkResponse
+
+    @POST("v1/orders/{id}/pickup")
+    suspend fun pickupOrder(@Path("id") orderId: String): OkResponse
+
+    @POST("v1/orders/{id}/on-the-way")
+    suspend fun markOnTheWay(@Path("id") orderId: String): OkResponse
+
+    @POST("v1/orders/{id}/deliver")
+    suspend fun deliverOrder(@Path("id") orderId: String): OkResponse
+
+    // Server-side image upload relay (zero Telegram token in client)
+    @Multipart
+    @POST("v1/upload")
+    suspend fun uploadImage(@Part file: MultipartBody.Part): UploadResponse
+}

@@ -8,7 +8,22 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run Cloudflare Worker API Tests
+        working-directory: backend/worker
+        run: node --experimental-strip-types --test tests/worker.test.mjs
+
+  android-build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -23,11 +38,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest
+      - name: Run unit tests (:app & :core)
+        run: ./gradlew :app:testDebugUnitTest :core:testDebugUnitTest
 
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug
+      - name: Build All 4 Debug APKs
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: ./gradlew :app:assembleDebug :customer:assembleDebug :merchant:assembleDebug :driver:assembleDebug
 
       - name: Decode Release Keystore (from GitHub Secrets only)
         if: ${{ secrets.KEYSTORE_BASE64 != '' }}
@@ -36,7 +53,7 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
 
-      - name: Build Release APK & AAB
+      - name: Build Release APK & AAB (:app)
         if: ${{ secrets.KEYSTORE_BASE64 != '' }}
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
@@ -48,9 +65,13 @@ jobs:
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: wasel-android-builds
+          name: wasel-multi-app-builds
           path: |
             app/build/outputs/apk/debug/*.apk
+            customer/build/outputs/apk/debug/*.apk
+            merchant/build/outputs/apk/debug/*.apk
+            driver/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
             app/build/reports/tests/testDebugUnitTest/
+            core/build/reports/tests/testDebugUnitTest/

@@ -1,0 +1,25 @@
+name = "wasel-central-api"
+main = "src/index.ts"
+compatibility_date = "2025-02-01"
+
+[vars]
+# Comma-separated origins allowed for browser requests (native Android sends no Origin header)
+ALLOWED_ORIGINS = ""
+DEFAULT_COMMISSION_PERCENT = "10"
+DEFAULT_DELIVERY_FEE = "20"
+DEFAULT_DRIVER_PAYOUT = "15"
+
+# Bind your Cloudflare D1 database after running:
+#   npx wrangler d1 create wasel-db
+# Then replace database_id below with the real ID printed by Wrangler.
+[[d1_databases]]
+binding = "DB"
+database_name = "wasel-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Configure these secrets via `npx wrangler secret put <NAME>` (NEVER commit values):
+#   JWT_SECRET
+#   ADMIN_BOOTSTRAP_SECRET
+#   TELEGRAM_BOT_TOKEN
+#   TELEGRAM_CHAT_ID
+#   FCM_SERVICE_ACCOUNT_JSON   (optional: Firebase service account JSON for HTTP v1 push)
