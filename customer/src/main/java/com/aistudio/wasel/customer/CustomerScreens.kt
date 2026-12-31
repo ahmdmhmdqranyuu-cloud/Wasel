@@ -6,9 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,10 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
@@ -59,10 +61,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.aistudio.wasel.core.model.OrderDto
@@ -154,11 +159,20 @@ fun CustomerHomeTab(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                Text(
-                                    GeoUtils.formatCurrency(prod.price),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        GeoUtils.formatCurrency(prod.price),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    if (prod.originalPrice > prod.price) {
+                                        Text(
+                                            GeoUtils.formatCurrency(prod.originalPrice),
+                                            style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.LineThrough),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
                             Button(
                                 onClick = { onAddToCart(activeStore, prod) },
@@ -180,6 +194,36 @@ fun CustomerHomeTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFE1481F), Color(0xFFFF7A45)),
+                            ),
+                        )
+                        .padding(16.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "أهلاً ${state.user?.name?.split(" ")?.firstOrNull().orEmpty()}",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = "اطلب من أقرب المطاعم والمتاجر وتابع مندوبك لحظة بلحظة",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.9f),
+                        )
+                    }
+                }
+            }
+        }
         item {
             OutlinedTextField(
                 value = search,
@@ -590,21 +634,43 @@ fun CustomerOrdersTab(
         )
     }
 
+    var orderFilter by remember { mutableIntStateOf(0) } // 0 Active, 1 Past
+    val displayedOrders = remember(orders, orderFilter) {
+        if (orderFilter == 0) orders.filter { it.status !in setOf("DELIVERED", "CANCELLED") }
+        else orders.filter { it.status in setOf("DELIVERED", "CANCELLED") }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (orders.isEmpty()) {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = orderFilter == 0,
+                    onClick = { orderFilter = 0 },
+                    label = { Text("النشطة (${orders.count { it.status !in setOf("DELIVERED", "CANCELLED") }})") },
+                    modifier = Modifier.testTag("customer_orders_active_filter"),
+                )
+                FilterChip(
+                    selected = orderFilter == 1,
+                    onClick = { orderFilter = 1 },
+                    label = { Text("السابقة (${orders.count { it.status in setOf("DELIVERED", "CANCELLED") }})") },
+                    modifier = Modifier.testTag("customer_orders_past_filter"),
+                )
+            }
+        }
+        if (displayedOrders.isEmpty()) {
             item {
                 EmptyStateCard(
-                    title = "لا توجد طلبات حتى الآن",
+                    title = if (orderFilter == 0) "لا توجد طلبات نشطة حالياً" else "لا توجد طلبات سابقة",
                     subtitle = "ستظهر جميع طلباتك النشطة والسابقة هنا.",
-                    icon = Icons.Rounded.ReceiptLong,
+                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                 )
             }
         } else {
-            items(orders, key = { it.id }) { order ->
+            items(displayedOrders, key = { it.id }) { order ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

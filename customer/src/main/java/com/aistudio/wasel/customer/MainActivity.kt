@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.ShoppingCart
@@ -142,7 +142,7 @@ private fun CustomerAppRoot(vm: CustomerViewModel = viewModel()) {
                 NavigationBarItem(
                     selected = tab == 2,
                     onClick = { tab = 2 },
-                    icon = { Icon(Icons.Rounded.ReceiptLong, contentDescription = "طلباتي") },
+                    icon = { Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = "طلباتي") },
                     label = { Text("طلباتي") },
                     modifier = Modifier.testTag("customer_tab_orders"),
                 )

@@ -169,7 +169,7 @@ fun VendorDashboardScreen(
         Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("الطلبات (${storeOrders.size})") })
             FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("المنتجات (${storeProducts.size})") })
-            FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text("التقارير") })
+            FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text("التحليلات والتقارير") })
         }
 
         when (tab) {
@@ -304,23 +304,15 @@ fun VendorDashboardScreen(
                     }
                 }
             }
-            2 -> {
-                val totalSales = storeOrders.filter { it.parsedStatus() == OrderStatus.DELIVERED }.sumOf { it.subtotal } + ledger.sumOf { it.grossAmount }
-                val netEarnings = storeOrders.filter { it.parsedStatus() == OrderStatus.DELIVERED }.sumOf { it.vendorNet }
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("إجمالي الطلبات: ${storeOrders.size}", style = MaterialTheme.typography.titleMedium)
-                            Text("إجمالي المبيعات المسلمة: ${AccountingEngine.formatMoney(totalSales, s.isRtl)}", style = MaterialTheme.typography.titleMedium)
-                            Text("صافي أرباح المتجر: ${AccountingEngine.formatMoney(netEarnings, s.isRtl)}", style = MaterialTheme.typography.titleLarge, color = WaselEmerald, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PhotoUploadButton(workerBaseUrl, "تحديث الشعار", { onUpdateImages(store.id, it, null) }, onMessage)
-                        PhotoUploadButton(workerBaseUrl, "تحديث الغلاف", { onUpdateImages(store.id, null, it) }, onMessage)
-                    }
-                }
-            }
+            2 -> VendorSalesAnalyticsSection(
+                storeId = store.id,
+                storeOrders = storeOrders,
+                ledger = ledger,
+                workerBaseUrl = workerBaseUrl,
+                isRtl = s.isRtl,
+                onUpdateImages = onUpdateImages,
+                onMessage = onMessage,
+            )
         }
     }
 

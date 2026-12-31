@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Assessment
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -116,7 +116,7 @@ private fun MerchantAppRoot(vm: MerchantViewModel = viewModel()) {
                 NavigationBarItem(
                     selected = tab == 0,
                     onClick = { tab = 0 },
-                    icon = { Icon(Icons.Rounded.ReceiptLong, contentDescription = "الطلبات") },
+                    icon = { Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = "الطلبات") },
                     label = { Text("الطلبات") },
                     modifier = Modifier.testTag("merchant_tab_orders"),
                 )
