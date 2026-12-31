@@ -176,6 +176,8 @@ private fun CustomerAppRoot(vm: CustomerViewModel = viewModel()) {
                         onOpenStore = vm::openStore,
                         onBackFromStore = vm::closeStore,
                         onAddToCart = vm::addToCart,
+                        onChangeCartQty = vm::changeCartQty,
+                        onOpenCart = { tab = 1 },
                     )
                     1 -> CustomerCartTab(
                         state = state,
@@ -183,6 +185,7 @@ private fun CustomerAppRoot(vm: CustomerViewModel = viewModel()) {
                         onPlaceOrder = { addr, phone, coupon, notes, lat, lng ->
                             vm.placeOrder(addr, phone, coupon, notes, lat, lng) { tab = 2 }
                         },
+                        onClearCart = vm::clearCart,
                     )
                     2 -> CustomerOrdersTab(
                         orders = state.orders,

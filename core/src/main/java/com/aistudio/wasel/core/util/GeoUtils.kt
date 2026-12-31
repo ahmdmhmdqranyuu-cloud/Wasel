@@ -51,6 +51,17 @@ object GeoUtils {
         }
     }
 
+    fun openDialer(context: Context, phone: String) {
+        val cleaned = phone.trim().filter { it.isDigit() || it == '+' }
+        if (cleaned.isEmpty()) return
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleaned")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (intent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(intent)
+        }
+    }
+
     fun statusLabelAr(status: String): String = when (status.uppercase(Locale.US)) {
         "PENDING" -> "بانتظار قبول المتجر"
         "ACCEPTED" -> "تم القبول"

@@ -29,14 +29,18 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material3.Surface
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -58,6 +62,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.aistudio.wasel.core.firebase.FirebaseSyncCard
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +82,7 @@ import com.aistudio.wasel.core.ui.components.EmptyStateCard
 import com.aistudio.wasel.core.ui.components.LiveTrackingMapCard
 import com.aistudio.wasel.core.ui.components.OrderTimeline
 import com.aistudio.wasel.core.ui.components.StatusPill
+import com.aistudio.wasel.core.analytics.SalesAnalyticsEngine
 import com.aistudio.wasel.core.util.GeoUtils
 import com.google.android.gms.location.LocationServices
 import kotlinx.coroutines.delay
@@ -88,99 +94,191 @@ fun CustomerHomeTab(
     onOpenStore: (StoreDto) -> Unit,
     onBackFromStore: () -> Unit,
     onAddToCart: (StoreDto, com.aistudio.wasel.core.model.ProductDto) -> Unit,
+    onChangeCartQty: (String, Int) -> Unit = { _, _ -> },
+    onOpenCart: () -> Unit = {},
 ) {
     val activeStore = state.activeStore
     if (activeStore != null) {
         BackHandler { onBackFromStore() }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    IconButton(
-                        onClick = onBackFromStore,
-                        modifier = Modifier.testTag("customer_back_to_stores"),
+        var prodQuery by remember(activeStore.id) { mutableStateOf("") }
+        val shownProducts = remember(state.storeProducts, prodQuery) {
+            val q = prodQuery.trim()
+            if (q.isEmpty()) state.storeProducts
+            else state.storeProducts.filter {
+                it.nameAr.contains(q, ignoreCase = true) || it.descriptionAr.contains(q, ignoreCase = true)
+            }
+        }
+        val cartForStore = state.cartStore?.id == activeStore.id && state.cart.isNotEmpty()
+        val storeCartCount = if (cartForStore) state.cart.values.sumOf { it.qty } else 0
+        val storeCartTotal = if (cartForStore) state.cart.values.sumOf { it.product.price * it.qty } else 0.0
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع للمتاجر")
-                    }
-                    Column {
-                        Text(activeStore.nameAr, style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            "${activeStore.address} • ${activeStore.openHours}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        IconButton(
+                            onClick = onBackFromStore,
+                            modifier = Modifier.testTag("customer_back_to_stores"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع للمتاجر")
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(activeStore.nameAr, style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "${activeStore.address} • ${activeStore.openHours}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        StatusPill(if (activeStore.isOpen) "APPROVED" else "SUSPENDED")
                     }
                 }
-            }
-            if (state.storeProducts.isEmpty() && !state.isLoading) {
                 item {
-                    EmptyStateCard(
-                        title = "لا توجد منتجات متاحة حالياً",
-                        subtitle = "سيعرض المتجر منتجاته فور إضافتها من تطبيق التاجر.",
-                        icon = Icons.Rounded.ShoppingBag,
+                    OutlinedTextField(
+                        value = prodQuery,
+                        onValueChange = { prodQuery = it },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = "بحث في المنتجات") },
+                        placeholder = { Text("ابحث داخل ${activeStore.nameAr}...") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("store_product_search_input"),
                     )
                 }
-            } else {
-                items(state.storeProducts, key = { it.id }) { prod ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                if (shownProducts.isEmpty() && !state.isLoading) {
+                    item {
+                        EmptyStateCard(
+                            title = "لا توجد منتجات مطابقة",
+                            subtitle = "سيعرض المتجر منتجاته فور إضافتها من تطبيق التاجر.",
+                            icon = Icons.Rounded.ShoppingBag,
+                        )
+                    }
+                } else {
+                    items(shownProducts, key = { it.id }) { prod ->
+                        val qtyInCart = if (state.cartStore?.id == activeStore.id) state.cart[prod.id]?.qty ?: 0 else 0
+                        val discountPct = if (prod.originalPrice > prod.price && prod.originalPrice > 0) {
+                            (((prod.originalPrice - prod.price) / prod.originalPrice) * 100.0).toInt()
+                        } else 0
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         ) {
-                            if (prod.imageUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = prod.imageUrl,
-                                    contentDescription = prod.nameAr,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(68.dp)
-                                        .clip(RoundedCornerShape(12.dp)),
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(prod.nameAr, style = MaterialTheme.typography.titleMedium)
-                                if (prod.descriptionAr.isNotBlank()) {
-                                    Text(
-                                        prod.descriptionAr,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                if (prod.imageUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = prod.imageUrl,
+                                        contentDescription = prod.nameAr,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(72.dp)
+                                            .clip(RoundedCornerShape(12.dp)),
                                     )
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        GeoUtils.formatCurrency(prod.price),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    if (prod.originalPrice > prod.price) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(prod.nameAr, style = MaterialTheme.typography.titleMedium)
+                                        if (discountPct > 0) {
+                                            Surface(color = Color(0xFFFFEDE6), shape = RoundedCornerShape(6.dp)) {
+                                                Text(
+                                                    "-$discountPct%",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (prod.descriptionAr.isNotBlank()) {
                                         Text(
-                                            GeoUtils.formatCurrency(prod.originalPrice),
-                                            style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.LineThrough),
+                                            prod.descriptionAr,
+                                            style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            GeoUtils.formatCurrency(prod.price),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        if (prod.originalPrice > prod.price) {
+                                            Text(
+                                                GeoUtils.formatCurrency(prod.originalPrice),
+                                                style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.LineThrough),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (qtyInCart > 0) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { onChangeCartQty(prod.id, -1) }) {
+                                            Icon(Icons.Rounded.Remove, contentDescription = "إنقاص")
+                                        }
+                                        Text("$qtyInCart", style = MaterialTheme.typography.titleMedium)
+                                        IconButton(onClick = { onAddToCart(activeStore, prod) }) {
+                                            Icon(Icons.Rounded.Add, contentDescription = "زيادة")
+                                        }
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = { onAddToCart(activeStore, prod) },
+                                        enabled = activeStore.isOpen,
+                                        modifier = Modifier.testTag("add_product_${prod.id}"),
+                                    ) {
+                                        Text(if (activeStore.isOpen) "أضف" else "مغلق")
+                                    }
                                 }
                             }
-                            Button(
-                                onClick = { onAddToCart(activeStore, prod) },
-                                modifier = Modifier.testTag("add_product_${prod.id}"),
-                            ) {
-                                Text("أضف")
-                            }
                         }
+                    }
+                }
+            }
+            if (cartForStore) {
+                Surface(
+                    shadowElevation = 6.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenCart() }
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .testTag("view_store_cart_bar"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.ShoppingCart, contentDescription = "السلة", tint = Color.White)
+                            Text(
+                                "عرض السلة ($storeCartCount)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                            )
+                        }
+                        Text(
+                            GeoUtils.formatCurrency(storeCartTotal),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
                     }
                 }
             }
@@ -189,6 +287,10 @@ fun CustomerHomeTab(
     }
 
     var search by remember { mutableStateOf(state.searchQuery) }
+    var openOnly by remember { mutableStateOf(false) }
+    val shownStores = remember(state.stores, openOnly) {
+        if (openOnly) state.stores.filter { it.isOpen } else state.stores
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -252,6 +354,12 @@ fun CustomerHomeTab(
                     label = { Text("الكل") },
                     modifier = Modifier.testTag("cat_all"),
                 )
+                FilterChip(
+                    selected = openOnly,
+                    onClick = { openOnly = !openOnly },
+                    label = { Text("مفتوح الآن") },
+                    modifier = Modifier.testTag("filter_open_only"),
+                )
                 state.categories.forEach { cat ->
                     FilterChip(
                         selected = state.selectedCategoryId == cat.id,
@@ -262,16 +370,16 @@ fun CustomerHomeTab(
                 }
             }
         }
-        if (state.stores.isEmpty() && !state.isLoading) {
+        if (shownStores.isEmpty() && !state.isLoading) {
             item {
                 EmptyStateCard(
-                    title = "لا توجد متاجر معتمدة بعد",
+                    title = "لا توجد متاجر مطابقة",
                     subtitle = "بمجرد اعتماد المتاجر من الإدارة ستظهر هنا فوراً.",
                     icon = Icons.Rounded.Storefront,
                 )
             }
         } else {
-            items(state.stores, key = { it.id }) { store ->
+            items(shownStores, key = { it.id }) { store ->
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -297,7 +405,19 @@ fun CustomerHomeTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(store.nameAr, style = MaterialTheme.typography.titleMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Text(store.nameAr, style = MaterialTheme.typography.titleMedium)
+                                if (store.featured == 1) {
+                                    Surface(color = Color(0xFFFFF4E5), shape = RoundedCornerShape(6.dp)) {
+                                        Text(
+                                            "مميز",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFB45309),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(
                                     Icons.Rounded.Star,
@@ -336,6 +456,7 @@ fun CustomerCartTab(
     state: CustomerUiState,
     onChangeQty: (String, Int) -> Unit,
     onPlaceOrder: (String, String, String, String, Double, Double) -> Unit,
+    onClearCart: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var address by remember { mutableStateOf("") }
@@ -393,10 +514,23 @@ fun CustomerCartTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text(
-                text = "السلة — ${state.cartStore?.nameAr.orEmpty()}",
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "السلة — ${state.cartStore?.nameAr.orEmpty()}",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                TextButton(
+                    onClick = onClearCart,
+                    modifier = Modifier.testTag("clear_cart_button"),
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "تفريغ السلة")
+                    Text(" تفريغ")
+                }
+            }
         }
         items(entries, key = { it.product.id }) { entry ->
             Card(
@@ -523,7 +657,11 @@ fun CustomerOrdersTab(
     var rating by remember { mutableIntStateOf(5) }
     var comment by remember { mutableStateOf("") }
 
+    var showCancelDialog by remember { mutableStateOf(false) }
+
     if (tracking != null) {
+        val context = LocalContext.current
+        val orderItems = remember(tracking.order.itemsJson) { SalesAnalyticsEngine.parseOrderItems(tracking.order.itemsJson) }
         BackHandler { onCloseTracking() }
         LaunchedEffect(tracking.order.id, tracking.order.status) {
             if (tracking.order.status !in setOf("DELIVERED", "CANCELLED")) {
@@ -532,6 +670,25 @@ fun CustomerOrdersTab(
                     onTrackOrder(tracking.order.id)
                 }
             }
+        }
+        if (showCancelDialog) {
+            AlertDialog(
+                onDismissRequest = { showCancelDialog = false },
+                title = { Text("إلغاء الطلب #${tracking.order.id}؟") },
+                text = { Text("يمكن إلغاء الطلب مجاناً قبل قبول المتجر.") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onCancelOrder(tracking.order.id)
+                            showCancelDialog = false
+                        },
+                        modifier = Modifier.testTag("confirm_cancel_order_button"),
+                    ) { Text("تأكيد الإلغاء") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCancelDialog = false }) { Text("تراجع") }
+                },
+            )
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -553,7 +710,18 @@ fun CustomerOrdersTab(
                     }
                 }
             }
-            item { StatusPill(tracking.order.status) }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StatusPill(tracking.order.status)
+                    if (tracking.order.prepMinutes > 0 && tracking.order.status in setOf("ACCEPTED", "PREPARING")) {
+                        Text(
+                            "التجهيز: ~${tracking.order.prepMinutes} د",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             item {
                 LiveTrackingMapCard(
                     storeLat = tracking.order.storeLat,
@@ -569,11 +737,46 @@ fun CustomerOrdersTab(
             if (tracking.order.driverName.isNotBlank()) {
                 item {
                     Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text("المندوب: ${tracking.order.driverName}", style = MaterialTheme.typography.titleMedium)
-                            if (tracking.order.driverPhone.isNotBlank()) {
-                                Text("الهاتف: ${tracking.order.driverPhone}", style = MaterialTheme.typography.bodyMedium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("المندوب: ${tracking.order.driverName}", style = MaterialTheme.typography.titleMedium)
+                                if (tracking.order.driverPhone.isNotBlank()) {
+                                    Text("الهاتف: ${tracking.order.driverPhone}", style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
+                            if (tracking.order.driverPhone.isNotBlank()) {
+                                IconButton(
+                                    onClick = { GeoUtils.openDialer(context, tracking.order.driverPhone) },
+                                    modifier = Modifier.testTag("call_driver_button"),
+                                ) {
+                                    Icon(Icons.Rounded.Call, contentDescription = "اتصال بالمندوب", tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (orderItems.isNotEmpty()) {
+                item {
+                    Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("تفاصيل الأصناف", style = MaterialTheme.typography.labelLarge)
+                            orderItems.forEach { entry ->
+                                Text(
+                                    "${entry.qty}× ${entry.name} — ${GeoUtils.formatCurrency(entry.unitPrice * entry.qty)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                "الإجمالي: ${GeoUtils.formatCurrency(tracking.order.total)}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
                     }
                 }
@@ -585,7 +788,7 @@ fun CustomerOrdersTab(
             if (tracking.order.status == "PENDING") {
                 item {
                     OutlinedButton(
-                        onClick = { onCancelOrder(tracking.order.id) },
+                        onClick = { showCancelDialog = true },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("cancel_order_button"),
@@ -759,6 +962,9 @@ fun CustomerAccountTab(
                     }
                 }
             }
+        }
+        item {
+            FirebaseSyncCard(role = "CUSTOMER")
         }
         item {
             OutlinedButton(

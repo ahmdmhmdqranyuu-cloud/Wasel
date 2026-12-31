@@ -358,6 +358,25 @@ export default {
         return json({ zones: res.results || [] }, 200, cors);
       }
 
+      if (path === "/v1/settings" && method === "GET") {
+        const row = await env.DB.prepare("SELECT * FROM app_settings WHERE id = 'global'").first();
+        const fallback = {
+          id: "global",
+          brand_name: "واصل",
+          brand_name_en: "Wasel",
+          primary_hex: "#E1481F",
+          secondary_hex: "#0F8A6E",
+          default_commission_percent: Number(env.DEFAULT_COMMISSION_PERCENT || 10),
+          default_delivery_fee: Number(env.DEFAULT_DELIVERY_FEE || 20),
+          default_driver_payout: Number(env.DEFAULT_DRIVER_PAYOUT || 15),
+          cancellation_policy: "يمكن إلغاء الطلب مجاناً قبل قبول المتجر فقط.",
+          support_phone: "",
+          support_whatsapp: "",
+          updated_at: 0,
+        };
+        return json({ settings: row || fallback }, 200, cors);
+      }
+
       if (path === "/v1/stores" && method === "GET") {
         const categoryId = url.searchParams.get("categoryId")?.trim() || "";
         const q = url.searchParams.get("q")?.trim() || "";
@@ -511,12 +530,16 @@ export default {
           }
         }
 
-        const zone = store.zone_id
-          ? await env.DB.prepare("SELECT delivery_fee, driver_payout FROM delivery_zones WHERE id = ?").bind(store.zone_id).first<{ delivery_fee: number; driver_payout: number }>()
-          : null;
-        const defaultComm = Number(env.DEFAULT_COMMISSION_PERCENT || 10);
-        const defaultFee = Number(env.DEFAULT_DELIVERY_FEE || 20);
-        const defaultPayout = Number(env.DEFAULT_DRIVER_PAYOUT || 15);
+        const [zone, settings] = await Promise.all([
+          store.zone_id
+            ? env.DB.prepare("SELECT delivery_fee, driver_payout FROM delivery_zones WHERE id = ?").bind(store.zone_id).first<{ delivery_fee: number; driver_payout: number }>()
+            : Promise.resolve(null),
+          env.DB.prepare("SELECT default_commission_percent, default_delivery_fee, default_driver_payout FROM app_settings WHERE id = 'global'")
+            .first<{ default_commission_percent: number; default_delivery_fee: number; default_driver_payout: number }>(),
+        ]);
+        const defaultComm = settings?.default_commission_percent ?? Number(env.DEFAULT_COMMISSION_PERCENT || 10);
+        const defaultFee = settings?.default_delivery_fee ?? Number(env.DEFAULT_DELIVERY_FEE || 20);
+        const defaultPayout = settings?.default_driver_payout ?? Number(env.DEFAULT_DRIVER_PAYOUT || 15);
         const commPct = store.commission_percent >= 0 ? store.commission_percent : defaultComm;
         const totals = calculateOrderTotals({
           subtotal,
@@ -985,13 +1008,142 @@ export default {
       if (path === "/v1/admin/overview" && method === "GET") {
         const auth = await requireAuth(req, env, ["ADMIN"]);
         if ("error" in auth) return auth.error;
-        const [usersCount, storesCount, driversCount, totals] = await Promise.all([
+        const [usersCount, storesCount, driversCount, pendingStores, pendingDrivers, activeOrders, totals] = await Promise.all([
           env.DB.prepare("SELECT COUNT(*) as c FROM users").first<{ c: number }>(),
           env.DB.prepare("SELECT COUNT(*) as c FROM stores").first<{ c: number }>(),
           env.DB.prepare("SELECT COUNT(*) as c FROM drivers").first<{ c: number }>(),
-          env.DB.prepare("SELECT COUNT(*) as orders, COALESCE(SUM(gross_amount),0) as gross, COALESCE(SUM(commission_amount),0) as commission FROM ledger_entries").first(),
+          env.DB.prepare("SELECT COUNT(*) as c FROM stores WHERE status = 'PENDING'").first<{ c: number }>(),
+          env.DB.prepare("SELECT COUNT(*) as c FROM drivers WHERE approval_status = 'PENDING'").first<{ c: number }>(),
+          env.DB.prepare("SELECT COUNT(*) as c FROM orders WHERE status NOT IN ('DELIVERED','CANCELLED')").first<{ c: number }>(),
+          env.DB.prepare("SELECT COUNT(*) as orders, COALESCE(SUM(gross_amount),0) as gross, COALESCE(SUM(commission_amount),0) as commission, COALESCE(SUM(driver_payout),0) as driver_payouts FROM ledger_entries").first(),
         ]);
-        return json({ users: usersCount?.c || 0, stores: storesCount?.c || 0, drivers: driversCount?.c || 0, financial: totals }, 200, cors);
+        return json({
+          users: usersCount?.c || 0,
+          stores: storesCount?.c || 0,
+          drivers: driversCount?.c || 0,
+          pending_stores: pendingStores?.c || 0,
+          pending_drivers: pendingDrivers?.c || 0,
+          active_orders: activeOrders?.c || 0,
+          financial: totals,
+        }, 200, cors);
+      }
+
+      if (path === "/v1/admin/settings" && method === "PATCH") {
+        const auth = await requireAuth(req, env, ["ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const b = await readJson<{
+          brandName?: string;
+          brandNameEn?: string;
+          primaryHex?: string;
+          secondaryHex?: string;
+          defaultCommissionPercent?: number;
+          defaultDeliveryFee?: number;
+          defaultDriverPayout?: number;
+          cancellationPolicy?: string;
+          supportPhone?: string;
+          supportWhatsapp?: string;
+        }>(req);
+        if (!b) return json({ error: "Invalid JSON body" }, 400, cors);
+        const hexRe = /^#[0-9A-Fa-f]{6}$/;
+        if (b.primaryHex !== undefined && !hexRe.test(b.primaryHex.trim())) {
+          return json({ error: "primaryHex must be #RRGGBB" }, 400, cors);
+        }
+        if (b.secondaryHex !== undefined && !hexRe.test(b.secondaryHex.trim())) {
+          return json({ error: "secondaryHex must be #RRGGBB" }, 400, cors);
+        }
+        if (b.defaultCommissionPercent !== undefined && (Number(b.defaultCommissionPercent) < 0 || Number(b.defaultCommissionPercent) > 100 || !Number.isFinite(Number(b.defaultCommissionPercent)))) {
+          return json({ error: "defaultCommissionPercent must be between 0 and 100" }, 400, cors);
+        }
+        if (b.defaultDeliveryFee !== undefined && (Number(b.defaultDeliveryFee) < 0 || !Number.isFinite(Number(b.defaultDeliveryFee)))) {
+          return json({ error: "defaultDeliveryFee must be non-negative" }, 400, cors);
+        }
+        if (b.defaultDriverPayout !== undefined && (Number(b.defaultDriverPayout) < 0 || !Number.isFinite(Number(b.defaultDriverPayout)))) {
+          return json({ error: "defaultDriverPayout must be non-negative" }, 400, cors);
+        }
+        const now = Date.now();
+        await env.DB.prepare("INSERT OR IGNORE INTO app_settings (id, updated_at) VALUES ('global', ?)").bind(now).run();
+        await env.DB.prepare(
+          `UPDATE app_settings SET
+            brand_name = COALESCE(?, brand_name),
+            brand_name_en = COALESCE(?, brand_name_en),
+            primary_hex = COALESCE(?, primary_hex),
+            secondary_hex = COALESCE(?, secondary_hex),
+            default_commission_percent = COALESCE(?, default_commission_percent),
+            default_delivery_fee = COALESCE(?, default_delivery_fee),
+            default_driver_payout = COALESCE(?, default_driver_payout),
+            cancellation_policy = COALESCE(?, cancellation_policy),
+            support_phone = COALESCE(?, support_phone),
+            support_whatsapp = COALESCE(?, support_whatsapp),
+            updated_at = ?
+          WHERE id = 'global'`,
+        )
+          .bind(
+            b.brandName?.trim() || null,
+            b.brandNameEn?.trim() || null,
+            b.primaryHex?.trim() || null,
+            b.secondaryHex?.trim() || null,
+            b.defaultCommissionPercent !== undefined ? round2(Number(b.defaultCommissionPercent)) : null,
+            b.defaultDeliveryFee !== undefined ? round2(Number(b.defaultDeliveryFee)) : null,
+            b.defaultDriverPayout !== undefined ? round2(Number(b.defaultDriverPayout)) : null,
+            b.cancellationPolicy !== undefined ? String(b.cancellationPolicy).trim().slice(0, 500) : null,
+            b.supportPhone !== undefined ? String(b.supportPhone).trim().slice(0, 40) : null,
+            b.supportWhatsapp !== undefined ? String(b.supportWhatsapp).trim().slice(0, 40) : null,
+            now,
+          )
+          .run();
+        const updated = await env.DB.prepare("SELECT * FROM app_settings WHERE id = 'global'").first();
+        return json({ ok: true, settings: updated }, 200, cors);
+      }
+
+      if (path === "/v1/admin/stores" && method === "GET") {
+        const auth = await requireAuth(req, env, ["ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const res = await env.DB.prepare(
+          "SELECT s.*, u.name as owner_name, u.email as owner_email FROM stores s LEFT JOIN users u ON u.id = s.owner_id ORDER BY s.created_at DESC LIMIT 200",
+        ).all();
+        return json({ stores: res.results || [] }, 200, cors);
+      }
+
+      if (path === "/v1/admin/drivers" && method === "GET") {
+        const auth = await requireAuth(req, env, ["ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const res = await env.DB.prepare(
+          "SELECT d.*, u.name, u.email, u.phone, u.suspended FROM drivers d JOIN users u ON u.id = d.user_id ORDER BY d.updated_at DESC LIMIT 200",
+        ).all();
+        return json({ drivers: res.results || [] }, 200, cors);
+      }
+
+      if (path === "/v1/admin/users" && method === "GET") {
+        const auth = await requireAuth(req, env, ["ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const res = await env.DB.prepare(
+          "SELECT id, name, email, phone, role, suspended, created_at, updated_at FROM users ORDER BY created_at DESC LIMIT 200",
+        ).all();
+        return json({ users: res.results || [] }, 200, cors);
+      }
+
+      const adminUserPatch = path.match(/^\/v1\/admin\/users\/([^/]+)$/);
+      if (adminUserPatch && method === "PATCH") {
+        const auth = await requireAuth(req, env, ["ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const userId = decodeURIComponent(adminUserPatch[1]);
+        const b = await readJson<{ suspended?: boolean }>(req);
+        if (typeof b?.suspended !== "boolean") return json({ error: "suspended boolean required" }, 400, cors);
+        if (userId === auth.user.sub && b.suspended) {
+          return json({ error: "Admins cannot suspend their own account" }, 400, cors);
+        }
+        const res = await env.DB.prepare("UPDATE users SET suspended = ?, updated_at = ? WHERE id = ?")
+          .bind(b.suspended ? 1 : 0, Date.now(), userId)
+          .run();
+        if (!res.meta.changes) return json({ error: "User not found" }, 404, cors);
+        return json({ ok: true }, 200, cors);
+      }
+
+      if (path === "/v1/admin/orders" && method === "GET") {
+        const auth = await requireAuth(req, env, ["ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const res = await env.DB.prepare("SELECT * FROM orders ORDER BY created_at DESC LIMIT 100").all();
+        return json({ orders: res.results || [] }, 200, cors);
       }
 
       if (path === "/v1/admin/ledger" && method === "GET") {
@@ -999,6 +1151,37 @@ export default {
         if ("error" in auth) return auth.error;
         const res = await env.DB.prepare("SELECT * FROM ledger_entries ORDER BY created_at DESC LIMIT 100").all();
         return json({ entries: res.results || [] }, 200, cors);
+      }
+
+      const adminLedgerPatch = path.match(/^\/v1\/admin\/ledger\/([^/]+)$/);
+      if (adminLedgerPatch && method === "PATCH") {
+        const auth = await requireAuth(req, env, ["ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const ledgerId = decodeURIComponent(adminLedgerPatch[1]);
+        const entry = await env.DB.prepare("SELECT id, driver_id, driver_payout, status FROM ledger_entries WHERE id = ?")
+          .bind(ledgerId)
+          .first<{ id: string; driver_id: string; driver_payout: number; status: string }>();
+        if (!entry) return json({ error: "Ledger entry not found" }, 404, cors);
+        if (entry.status === "SETTLED") return json({ ok: true, status: "SETTLED" }, 200, cors);
+        const stmts = [
+          env.DB.prepare("UPDATE ledger_entries SET status = 'SETTLED' WHERE id = ? AND status = 'RECORDED'").bind(ledgerId),
+        ];
+        if (entry.driver_id && entry.driver_payout > 0) {
+          stmts.push(
+            env.DB.prepare(
+              "UPDATE drivers SET unsettled_balance = MAX(0, unsettled_balance - ?), updated_at = ? WHERE user_id = ?",
+            ).bind(entry.driver_payout, Date.now(), entry.driver_id),
+          );
+        }
+        await env.DB.batch(stmts);
+        return json({ ok: true, status: "SETTLED" }, 200, cors);
+      }
+
+      if (path === "/v1/admin/coupons" && method === "GET") {
+        const auth = await requireAuth(req, env, ["ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const res = await env.DB.prepare("SELECT * FROM coupons ORDER BY created_at DESC LIMIT 100").all();
+        return json({ coupons: res.results || [] }, 200, cors);
       }
 
       if (path === "/v1/admin/coupons" && method === "POST") {
@@ -1016,6 +1199,16 @@ export default {
           .bind(code, pct, Math.max(0, Number(b?.maxDiscount || 0)), Math.max(0, Number(b?.minOrder || 0)), Date.now())
           .run();
         return json({ code, discountPercent: pct }, 201, cors);
+      }
+
+      const adminCouponDelete = path.match(/^\/v1\/admin\/coupons\/([^/]+)$/);
+      if (adminCouponDelete && method === "DELETE") {
+        const auth = await requireAuth(req, env, ["ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const code = decodeURIComponent(adminCouponDelete[1]).trim().toUpperCase();
+        const res = await env.DB.prepare("DELETE FROM coupons WHERE code = ?").bind(code).run();
+        if (!res.meta.changes) return json({ error: "Coupon not found" }, 404, cors);
+        return json({ ok: true }, 200, cors);
       }
 
       if (path === "/v1/admin/zones" && method === "POST") {
@@ -1036,18 +1229,27 @@ export default {
       if (adminStorePatch && method === "PATCH") {
         const auth = await requireAuth(req, env, ["ADMIN"]);
         if ("error" in auth) return auth.error;
-        const b = await readJson<any>(req);
-        await env.DB.prepare(
+        const b = await readJson<{ status?: string; featured?: boolean; commissionPercent?: number }>(req);
+        const nextStatus = b?.status !== undefined ? b.status.trim().toUpperCase() : null;
+        if (nextStatus !== null && !["PENDING", "APPROVED", "SUSPENDED"].includes(nextStatus)) {
+          return json({ error: "Invalid store status" }, 400, cors);
+        }
+        const comm = b?.commissionPercent !== undefined ? Number(b.commissionPercent) : null;
+        if (comm !== null && (!Number.isFinite(comm) || comm < -1 || comm > 100)) {
+          return json({ error: "commissionPercent must be -1 (inherit) or 0-100" }, 400, cors);
+        }
+        const res = await env.DB.prepare(
           "UPDATE stores SET status = COALESCE(?, status), featured = COALESCE(?, featured), commission_percent = COALESCE(?, commission_percent), updated_at = ? WHERE id = ?",
         )
           .bind(
-            b?.status ?? null,
+            nextStatus,
             typeof b?.featured === "boolean" ? (b.featured ? 1 : 0) : null,
-            b?.commissionPercent !== undefined ? Number(b.commissionPercent) : null,
+            comm,
             Date.now(),
             decodeURIComponent(adminStorePatch[1]),
           )
           .run();
+        if (!res.meta.changes) return json({ error: "Store not found" }, 404, cors);
         return json({ ok: true }, 200, cors);
       }
 
@@ -1058,9 +1260,10 @@ export default {
         const b = await readJson<{ approvalStatus?: string }>(req);
         const st = (b?.approvalStatus || "").toUpperCase();
         if (!["PENDING", "APPROVED", "SUSPENDED"].includes(st)) return json({ error: "Invalid status" }, 400, cors);
-        await env.DB.prepare("UPDATE drivers SET approval_status = ?, updated_at = ? WHERE user_id = ?")
+        const res = await env.DB.prepare("UPDATE drivers SET approval_status = ?, updated_at = ? WHERE user_id = ?")
           .bind(st, Date.now(), decodeURIComponent(adminDriverPatch[1]))
           .run();
+        if (!res.meta.changes) return json({ error: "Driver not found" }, 404, cors);
         return json({ ok: true }, 200, cors);
       }
 

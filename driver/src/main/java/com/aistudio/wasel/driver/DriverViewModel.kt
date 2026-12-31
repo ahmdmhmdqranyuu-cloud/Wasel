@@ -3,6 +3,8 @@ package com.aistudio.wasel.driver
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.aistudio.wasel.core.firebase.FirebaseAuthManager
+import com.aistudio.wasel.core.firebase.FirestoreSyncRepository
 import com.aistudio.wasel.core.model.AvailabilityRequest
 import com.aistudio.wasel.core.model.DriverEarningsResponse
 import com.aistudio.wasel.core.model.DriverProfileDto
@@ -37,6 +39,8 @@ data class DriverUiState(
 class DriverViewModel(app: Application) : AndroidViewModel(app) {
     private val tokenStore = TokenStore(app)
     private val api = WaselApiClient.create(BuildConfig.API_BASE_URL, tokenStore)
+    private val firebaseAuth = FirebaseAuthManager(app)
+    private val firestoreSync = FirestoreSyncRepository(app, firebaseAuth)
 
     private val _state = MutableStateFlow(DriverUiState())
     val state: StateFlow<DriverUiState> = _state.asStateFlow()
@@ -153,6 +157,10 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             val status = if (available) "AVAILABLE" else "OFFLINE"
             runCatching { requireApi().updateDriverAvailability(AvailabilityRequest(status)) }
                 .onSuccess {
+                    if (firestoreSync.isAvailable() && firebaseAuth.currentUserId() != null) {
+                        val p = _state.value.profile
+                        firestoreSync.syncDriverPresence(p?.lastLat ?: 0.0, p?.lastLng ?: 0.0, status)
+                    }
                     _state.update { it.copy(infoMessage = if (available) "أنت الآن متاح لاستقبال الطلبات." else "أنت الآن غير متصل.") }
                     refreshAll()
                 }
@@ -164,6 +172,13 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { requireApi().updateDriverLocation(LocationUpdateRequest(lat, lng, orderId)) }
                 .onSuccess {
+                    if (firestoreSync.isAvailable() && firebaseAuth.currentUserId() != null) {
+                        val avail = _state.value.profile?.availabilityStatus ?: "AVAILABLE"
+                        firestoreSync.syncDriverPresence(lat, lng, avail)
+                        if (!orderId.isNullOrBlank()) {
+                            firestoreSync.syncOrderDriverLocation(orderId, lat, lng)
+                        }
+                    }
                     _state.update { it.copy(infoMessage = "تم تحديث موقعك الحي على السيرفر.") }
                     refreshAll()
                 }

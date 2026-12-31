@@ -232,3 +232,21 @@ INSERT OR IGNORE INTO categories (id, name_ar, name_en, icon_key, sort_order, ac
   ('clothing', 'الملابس', 'Clothing', 'clothing', 8, 1),
   ('electronics', 'الإلكترونيات', 'Electronics', 'electronics', 9, 1),
   ('general', 'متاجر متنوعة', 'General Stores', 'store', 10, 1);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  id TEXT PRIMARY KEY,
+  brand_name TEXT NOT NULL DEFAULT 'واصل',
+  brand_name_en TEXT NOT NULL DEFAULT 'Wasel',
+  primary_hex TEXT NOT NULL DEFAULT '#E1481F',
+  secondary_hex TEXT NOT NULL DEFAULT '#0F8A6E',
+  default_commission_percent REAL NOT NULL DEFAULT 10,
+  default_delivery_fee REAL NOT NULL DEFAULT 20,
+  default_driver_payout REAL NOT NULL DEFAULT 15,
+  cancellation_policy TEXT NOT NULL DEFAULT 'يمكن إلغاء الطلب مجاناً قبل قبول المتجر فقط.',
+  support_phone TEXT NOT NULL DEFAULT '',
+  support_whatsapp TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL
+);
+
+INSERT OR IGNORE INTO app_settings (id, updated_at) VALUES ('global', 0);
+

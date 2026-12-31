@@ -1,13 +1,22 @@
 package com.aistudio.wasel.core.network
 
 import com.aistudio.wasel.core.model.AcceptOrderRequest
+import com.aistudio.wasel.core.model.AdminDriversResponse
+import com.aistudio.wasel.core.model.AdminLedgerResponse
+import com.aistudio.wasel.core.model.AdminOverviewResponse
+import com.aistudio.wasel.core.model.AdminStoresResponse
+import com.aistudio.wasel.core.model.AdminUsersResponse
+import com.aistudio.wasel.core.model.AppSettingsResponse
 import com.aistudio.wasel.core.model.AuthResponse
 import com.aistudio.wasel.core.model.AvailabilityRequest
 import com.aistudio.wasel.core.model.CategoriesResponse
+import com.aistudio.wasel.core.model.CouponsResponse
+import com.aistudio.wasel.core.model.CreateCouponRequest
 import com.aistudio.wasel.core.model.CreateOrderRequest
 import com.aistudio.wasel.core.model.CreateOrderResponse
 import com.aistudio.wasel.core.model.CreateProductRequest
 import com.aistudio.wasel.core.model.CreateStoreRequest
+import com.aistudio.wasel.core.model.CreateZoneRequest
 import com.aistudio.wasel.core.model.DeviceTokenRequest
 import com.aistudio.wasel.core.model.DriverEarningsResponse
 import com.aistudio.wasel.core.model.DriverProfileResponse
@@ -26,7 +35,12 @@ import com.aistudio.wasel.core.model.RegisterRequest
 import com.aistudio.wasel.core.model.ReviewRequest
 import com.aistudio.wasel.core.model.ReviewResponse
 import com.aistudio.wasel.core.model.StoresResponse
+import com.aistudio.wasel.core.model.UpdateAdminDriverRequest
+import com.aistudio.wasel.core.model.UpdateAdminStoreRequest
+import com.aistudio.wasel.core.model.UpdateAdminUserRequest
 import com.aistudio.wasel.core.model.UpdateProductRequest
+import com.aistudio.wasel.core.model.UpdateSettingsRequest
+import com.aistudio.wasel.core.model.UpdateSettingsResponse
 import com.aistudio.wasel.core.model.UpdateStoreRequest
 import com.aistudio.wasel.core.model.UploadResponse
 import com.aistudio.wasel.core.model.ZonesResponse
@@ -165,4 +179,54 @@ interface WaselApiService {
     @Multipart
     @POST("v1/upload")
     suspend fun uploadImage(@Part file: MultipartBody.Part): UploadResponse
+
+    // Global settings
+    @GET("v1/settings")
+    suspend fun getSettings(): AppSettingsResponse
+
+    // Admin
+    @GET("v1/admin/overview")
+    suspend fun getAdminOverview(): AdminOverviewResponse
+
+    @PATCH("v1/admin/settings")
+    suspend fun updateAdminSettings(@Body body: UpdateSettingsRequest): UpdateSettingsResponse
+
+    @GET("v1/admin/stores")
+    suspend fun getAdminStores(): AdminStoresResponse
+
+    @PATCH("v1/admin/stores/{id}")
+    suspend fun updateAdminStore(@Path("id") storeId: String, @Body body: UpdateAdminStoreRequest): OkResponse
+
+    @GET("v1/admin/drivers")
+    suspend fun getAdminDrivers(): AdminDriversResponse
+
+    @PATCH("v1/admin/drivers/{id}")
+    suspend fun updateAdminDriver(@Path("id") driverId: String, @Body body: UpdateAdminDriverRequest): OkResponse
+
+    @GET("v1/admin/users")
+    suspend fun getAdminUsers(): AdminUsersResponse
+
+    @PATCH("v1/admin/users/{id}")
+    suspend fun updateAdminUser(@Path("id") userId: String, @Body body: UpdateAdminUserRequest): OkResponse
+
+    @GET("v1/admin/orders")
+    suspend fun getAdminOrders(): OrdersResponse
+
+    @GET("v1/admin/ledger")
+    suspend fun getAdminLedger(): AdminLedgerResponse
+
+    @PATCH("v1/admin/ledger/{id}")
+    suspend fun settleLedgerEntry(@Path("id") ledgerId: String): OkResponse
+
+    @GET("v1/admin/coupons")
+    suspend fun getAdminCoupons(): CouponsResponse
+
+    @POST("v1/admin/coupons")
+    suspend fun upsertCoupon(@Body body: CreateCouponRequest): OkResponse
+
+    @DELETE("v1/admin/coupons/{code}")
+    suspend fun deleteCoupon(@Path("code") code: String): OkResponse
+
+    @POST("v1/admin/zones")
+    suspend fun upsertZone(@Body body: CreateZoneRequest): IdStatusResponse
 }

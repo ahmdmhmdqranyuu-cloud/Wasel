@@ -18,10 +18,13 @@ import com.aistudio.wasel.core.model.StoreDto
 import com.aistudio.wasel.core.model.UserDto
 import com.aistudio.wasel.core.network.ApiNotConfiguredException
 import com.aistudio.wasel.core.network.WaselApiClient
+import com.aistudio.wasel.core.firebase.FirestoreSyncRepository
 import com.aistudio.wasel.core.storage.TokenStore
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -51,6 +54,8 @@ data class CustomerUiState(
 class CustomerViewModel(app: Application) : AndroidViewModel(app) {
     private val tokenStore = TokenStore(app)
     private val api = WaselApiClient.create(BuildConfig.API_BASE_URL, tokenStore)
+    private val firestoreSync = FirestoreSyncRepository(app)
+    private var trackingJob: Job? = null
 
     private val _state = MutableStateFlow(CustomerUiState())
     val state: StateFlow<CustomerUiState> = _state.asStateFlow()
@@ -207,6 +212,10 @@ class CustomerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun clearCart() {
+        _state.update { it.copy(cart = emptyMap(), cartStore = null, infoMessage = "تم تفريغ السلة.") }
+    }
+
     fun placeOrder(
         address: String,
         phone: String,
@@ -257,13 +266,44 @@ class CustomerViewModel(app: Application) : AndroidViewModel(app) {
     fun loadTracking(orderId: String) {
         viewModelScope.launch {
             runCatching { requireApi().getOrderTracking(orderId) }
-                .onSuccess { resp -> _state.update { it.copy(tracking = resp) } }
+                .onSuccess { resp ->
+                    _state.update { it.copy(tracking = resp) }
+                    startFirestoreTrackingIfAvailable(orderId)
+                }
                 .onFailure { err -> _state.update { it.copy(errorMessage = WaselApiClient.extractErrorMessage(err)) } }
         }
     }
 
+    private fun startFirestoreTrackingIfAvailable(orderId: String) {
+        if (!firestoreSync.isAvailable()) return
+        if (trackingJob?.isActive == true) return
+        trackingJob = viewModelScope.launch {
+            firestoreSync.observeOrderTracking(orderId).collectLatest { snap ->
+                if (snap == null || snap.orderId != orderId) return@collectLatest
+                _state.update { cur ->
+                    val existing = cur.tracking ?: return@update cur
+                    if (existing.order.id != orderId) return@update cur
+                    val mergedOrder = existing.order.copy(
+                        status = snap.status.ifBlank { existing.order.status },
+                        driverId = snap.driverId.ifBlank { existing.order.driverId },
+                        driverLat = if (snap.driverLat != 0.0) snap.driverLat else existing.order.driverLat,
+                        driverLng = if (snap.driverLng != 0.0) snap.driverLng else existing.order.driverLng,
+                    )
+                    cur.copy(tracking = existing.copy(order = mergedOrder))
+                }
+            }
+        }
+    }
+
     fun closeTracking() {
+        trackingJob?.cancel()
+        trackingJob = null
         _state.update { it.copy(tracking = null) }
+    }
+
+    override fun onCleared() {
+        trackingJob?.cancel()
+        super.onCleared()
     }
 
     fun cancelOrder(orderId: String) {

@@ -43,6 +43,12 @@ dependencies {
   api(libs.moshi.kotlin)
   api(libs.okhttp)
   api(libs.retrofit)
+  api(platform(libs.firebase.bom))
+  api(libs.firebase.auth)
+  api(libs.firebase.firestore)
+  api(libs.androidx.credentials)
+  api(libs.androidx.credentials.play.services)
+  api(libs.googleid)
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
 }

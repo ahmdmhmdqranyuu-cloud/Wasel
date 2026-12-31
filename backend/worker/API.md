@@ -18,6 +18,7 @@
 |---|---|---|
 | `GET` | `/v1/categories` | Active marketplace categories. |
 | `GET` | `/v1/zones` | Active delivery zones & fees. |
+| `GET` | `/v1/settings` | Global branding, default commission %, delivery fee, driver payout & support contacts. |
 | `GET` | `/v1/stores?categoryId=&q=` | Approved stores filtered by category/search. |
 | `GET` | `/v1/stores/:id/products` | Available products for a store. |
 
@@ -63,9 +64,17 @@
 |---|---|---|---|
 | `POST` | `/v1/upload` | Merchant/Driver/Admin | Multipart `file` image relay (uses server-side `TELEGRAM_BOT_TOKEN`). |
 | `GET` | `/v1/media/:fileId` | Public | Safe image proxy streaming Telegram file without exposing bot token. |
-| `GET` | `/v1/admin/overview` | `ADMIN` | Platform counts & ledger totals. |
-| `GET` | `/v1/admin/ledger` | `ADMIN` | Latest 100 recorded ledger entries. |
-| `POST` | `/v1/admin/coupons` | `ADMIN` | Create or update coupon code. |
-| `POST` | `/v1/admin/zones` | `ADMIN` | Create or update delivery zone fees & driver payout. |
-| `PATCH` | `/v1/admin/stores/:id` | `ADMIN` | Approve/suspend, feature, set custom commission %. |
+| `GET` | `/v1/admin/overview` | `ADMIN` | Platform counts (incl. pending approvals, active orders) & ledger totals. |
+| `PATCH` | `/v1/admin/settings` | `ADMIN` | Update branding, default commission %, delivery fee, driver payout & support contacts. |
+| `GET` | `/v1/admin/stores` | `ADMIN` | List all stores (incl. `PENDING` and `SUSPENDED`). |
+| `PATCH` | `/v1/admin/stores/:id` | `ADMIN` | Approve/suspend, feature, set custom commission % (`-1` inherits global default). |
+| `GET` | `/v1/admin/drivers` | `ADMIN` | List all delivery drivers with vehicle & earnings summary. |
 | `PATCH` | `/v1/admin/drivers/:id` | `ADMIN` | Approve or suspend driver accounts. |
+| `GET` | `/v1/admin/users` | `ADMIN` | List users (safe projection excluding password columns). |
+| `PATCH` | `/v1/admin/users/:id` | `ADMIN` | Suspend or reactivate user accounts (self-suspension prevented). |
+| `GET` | `/v1/admin/orders` | `ADMIN` | Latest 100 orders across all stores for platform monitoring. |
+| `GET` | `/v1/admin/ledger` | `ADMIN` | Latest 100 recorded ledger entries. |
+| `PATCH` | `/v1/admin/ledger/:id` | `ADMIN` | Mark ledger entry `SETTLED` and deduct driver's unsettled balance atomically. |
+| `GET` / `POST` | `/v1/admin/coupons` | `ADMIN` | List, create, or update coupon codes. |
+| `DELETE` | `/v1/admin/coupons/:code` | `ADMIN` | Delete a coupon code. |
+| `POST` | `/v1/admin/zones` | `ADMIN` | Create or update delivery zone fees & driver payout. |

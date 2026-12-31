@@ -17,7 +17,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.aistudio.wasel.core.analytics.AnalyticsPeriod
 import com.aistudio.wasel.core.analytics.RevenueMetric
 import com.aistudio.wasel.core.analytics.SalesAnalyticsEngine
+import com.aistudio.wasel.core.firebase.FirebaseSyncCard
 import com.aistudio.wasel.core.model.OrderDto
 import com.aistudio.wasel.core.ui.components.EmptyStateCard
 import com.aistudio.wasel.core.ui.components.OrderBreakdownCard
@@ -63,6 +67,7 @@ fun MerchantOrdersTab(
     onPrepare: (String) -> Unit,
     onReady: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     var filterTab by remember { mutableIntStateOf(0) } // 0 All, 1 New, 2 Preparing, 3 Done
     var acceptTarget by remember { mutableStateOf<OrderDto?>(null) }
     var prepMinutesText by remember { mutableStateOf("20") }
@@ -171,8 +176,38 @@ fun MerchantOrdersTab(
                             Text("#${order.id}", style = MaterialTheme.typography.titleMedium)
                             StatusPill(order.status)
                         }
-                        Text("العميل: ${order.customerName} (${order.customerPhone})", style = MaterialTheme.typography.bodyMedium)
-                        Text("العنوان: ${order.deliveryAddress}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("العميل: ${order.customerName} (${order.customerPhone})", style = MaterialTheme.typography.bodyMedium)
+                                Text("العنوان: ${order.deliveryAddress}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (order.customerPhone.isNotBlank()) {
+                                IconButton(
+                                    onClick = { GeoUtils.openDialer(context, order.customerPhone) },
+                                    modifier = Modifier.testTag("merchant_call_customer_${order.id}"),
+                                ) {
+                                    Icon(Icons.Rounded.Call, contentDescription = "اتصال بالعميل", tint = WaselBrandColors.MerchantPrimary)
+                                }
+                            }
+                        }
+                        if (order.notes.isNotBlank()) {
+                            Text(
+                                "ملاحظات العميل: ${order.notes}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = WaselBrandColors.Warning,
+                            )
+                        }
+                        if (order.prepMinutes > 0 && order.status in setOf("ACCEPTED", "PREPARING")) {
+                            Text(
+                                "وقت التجهيز المحدد: ${order.prepMinutes} دقيقة",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         if (itemsList.isNotEmpty()) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -201,11 +236,20 @@ fun MerchantOrdersTab(
                                         onClick = { acceptTarget = order },
                                         modifier = Modifier.testTag("accept_order_${order.id}"),
                                     ) { Text("قبول") }
-                                    OutlinedButton(onClick = { rejectTarget = order }) { Text("رفض") }
+                                    OutlinedButton(
+                                        onClick = { rejectTarget = order },
+                                        modifier = Modifier.testTag("reject_order_${order.id}"),
+                                    ) { Text("رفض") }
                                 }
                                 "ACCEPTED" -> {
-                                    Button(onClick = { onPrepare(order.id) }) { Text("بدء التجهيز") }
-                                    OutlinedButton(onClick = { onReady(order.id) }) { Text("جاهز للمندوب") }
+                                    Button(
+                                        onClick = { onPrepare(order.id) },
+                                        modifier = Modifier.testTag("prepare_order_${order.id}"),
+                                    ) { Text("بدء التجهيز") }
+                                    OutlinedButton(
+                                        onClick = { onReady(order.id) },
+                                        modifier = Modifier.testTag("ready_order_${order.id}"),
+                                    ) { Text("جاهز للمندوب") }
                                 }
                                 "PREPARING" -> {
                                     Button(
@@ -286,6 +330,9 @@ fun MerchantReportsTab(
                     )
                 }
             }
+        }
+        item {
+            FirebaseSyncCard(role = "MERCHANT")
         }
         item {
             OutlinedButton(

@@ -22,6 +22,8 @@ object WaselBrandColors {
     val MerchantContainer = Color(0xFFE8EFFF)
     val DriverPrimary = Color(0xFF0F8A6E)
     val DriverContainer = Color(0xFFE3F5F0)
+    val AdminPrimary = Color(0xFF4338CA)
+    val AdminContainer = Color(0xFFEEF2FF)
     val Background = Color(0xFFF7F8FA)
     val Surface = Color(0xFFFFFFFF)
     val Ink = Color(0xFF181C23)

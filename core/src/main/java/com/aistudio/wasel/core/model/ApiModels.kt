@@ -356,3 +356,163 @@ data class UploadResponse(
 )
 
 data class ApiErrorResponse(val error: String = "")
+
+// === Global Settings & Admin Dashboard DTOs ===
+
+data class AppSettingsDto(
+    val id: String = "global",
+    @Json(name = "brand_name") val brandName: String = "واصل",
+    @Json(name = "brand_name_en") val brandNameEn: String = "Wasel",
+    @Json(name = "primary_hex") val primaryHex: String = "#E1481F",
+    @Json(name = "secondary_hex") val secondaryHex: String = "#0F8A6E",
+    @Json(name = "default_commission_percent") val defaultCommissionPercent: Double = 10.0,
+    @Json(name = "default_delivery_fee") val defaultDeliveryFee: Double = 20.0,
+    @Json(name = "default_driver_payout") val defaultDriverPayout: Double = 15.0,
+    @Json(name = "cancellation_policy") val cancellationPolicy: String = "",
+    @Json(name = "support_phone") val supportPhone: String = "",
+    @Json(name = "support_whatsapp") val supportWhatsapp: String = "",
+    @Json(name = "updated_at") val updatedAt: Long = 0L,
+)
+
+data class AppSettingsResponse(val settings: AppSettingsDto = AppSettingsDto())
+
+data class UpdateSettingsRequest(
+    val brandName: String? = null,
+    val brandNameEn: String? = null,
+    val primaryHex: String? = null,
+    val secondaryHex: String? = null,
+    val defaultCommissionPercent: Double? = null,
+    val defaultDeliveryFee: Double? = null,
+    val defaultDriverPayout: Double? = null,
+    val cancellationPolicy: String? = null,
+    val supportPhone: String? = null,
+    val supportWhatsapp: String? = null,
+)
+
+data class UpdateSettingsResponse(
+    val ok: Boolean = false,
+    val settings: AppSettingsDto = AppSettingsDto(),
+)
+
+data class AdminFinancialSummaryDto(
+    val orders: Int = 0,
+    val gross: Double = 0.0,
+    val commission: Double = 0.0,
+    @Json(name = "driver_payouts") val driverPayouts: Double = 0.0,
+)
+
+data class AdminOverviewResponse(
+    val users: Int = 0,
+    val stores: Int = 0,
+    val drivers: Int = 0,
+    @Json(name = "pending_stores") val pendingStores: Int = 0,
+    @Json(name = "pending_drivers") val pendingDrivers: Int = 0,
+    @Json(name = "active_orders") val activeOrders: Int = 0,
+    val financial: AdminFinancialSummaryDto = AdminFinancialSummaryDto(),
+)
+
+data class AdminStoreDto(
+    val id: String = "",
+    @Json(name = "owner_id") val ownerId: String = "",
+    @Json(name = "owner_name") val ownerName: String = "",
+    @Json(name = "owner_email") val ownerEmail: String = "",
+    @Json(name = "name_ar") val nameAr: String = "",
+    @Json(name = "category_id") val categoryId: String = "general",
+    val address: String = "",
+    val phone: String = "",
+    @Json(name = "commission_percent") val commissionPercent: Double = -1.0,
+    val featured: Int = 0,
+    val status: String = "PENDING",
+    @Json(name = "open_now") val openNow: Int = 1,
+    @Json(name = "rating_avg") val ratingAvg: Double = 0.0,
+    @Json(name = "rating_count") val ratingCount: Int = 0,
+) {
+    val isFeatured: Boolean get() = featured == 1
+}
+
+data class AdminStoresResponse(val stores: List<AdminStoreDto> = emptyList())
+
+data class UpdateAdminStoreRequest(
+    val status: String? = null,
+    val featured: Boolean? = null,
+    val commissionPercent: Double? = null,
+)
+
+data class AdminDriverDto(
+    @Json(name = "user_id") val userId: String = "",
+    val name: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val suspended: Int = 0,
+    @Json(name = "vehicle_type") val vehicleType: String = "MOTORCYCLE",
+    @Json(name = "vehicle_plate") val vehiclePlate: String = "",
+    @Json(name = "payout_account") val payoutAccount: String = "",
+    @Json(name = "approval_status") val approvalStatus: String = "PENDING",
+    @Json(name = "availability_status") val availabilityStatus: String = "OFFLINE",
+    @Json(name = "completed_deliveries") val completedDeliveries: Int = 0,
+    @Json(name = "total_earnings") val totalEarnings: Double = 0.0,
+    @Json(name = "unsettled_balance") val unsettledBalance: Double = 0.0,
+)
+
+data class AdminDriversResponse(val drivers: List<AdminDriverDto> = emptyList())
+
+data class UpdateAdminDriverRequest(val approvalStatus: String)
+
+data class AdminUserDto(
+    val id: String = "",
+    val name: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val role: String = "CUSTOMER",
+    val suspended: Int = 0,
+    @Json(name = "created_at") val createdAt: Long = 0L,
+) {
+    val isSuspended: Boolean get() = suspended == 1
+}
+
+data class AdminUsersResponse(val users: List<AdminUserDto> = emptyList())
+
+data class UpdateAdminUserRequest(val suspended: Boolean)
+
+data class AdminLedgerEntryDto(
+    val id: String = "",
+    @Json(name = "order_id") val orderId: String = "",
+    @Json(name = "store_id") val storeId: String = "",
+    @Json(name = "driver_id") val driverId: String = "",
+    @Json(name = "gross_amount") val grossAmount: Double = 0.0,
+    @Json(name = "commission_amount") val commissionAmount: Double = 0.0,
+    @Json(name = "vendor_net") val vendorNet: Double = 0.0,
+    @Json(name = "driver_payout") val driverPayout: Double = 0.0,
+    @Json(name = "total_collected") val totalCollected: Double = 0.0,
+    val status: String = "RECORDED",
+    @Json(name = "created_at") val createdAt: Long = 0L,
+)
+
+data class AdminLedgerResponse(val entries: List<AdminLedgerEntryDto> = emptyList())
+
+data class CouponDto(
+    val code: String = "",
+    @Json(name = "discount_percent") val discountPercent: Double = 0.0,
+    @Json(name = "max_discount") val maxDiscount: Double = 0.0,
+    @Json(name = "min_order") val minOrder: Double = 0.0,
+    val active: Int = 1,
+)
+
+data class CouponsResponse(val coupons: List<CouponDto> = emptyList())
+
+data class CreateCouponRequest(
+    val code: String,
+    val discountPercent: Double,
+    val maxDiscount: Double = 0.0,
+    val minOrder: Double = 0.0,
+)
+
+data class CreateZoneRequest(
+    val nameAr: String,
+    val nameEn: String = "",
+    val city: String,
+    val deliveryFee: Double = 20.0,
+    val driverPayout: Double = 15.0,
+    val estimatedMinutes: Int = 35,
+)
+

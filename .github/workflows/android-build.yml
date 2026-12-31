@@ -41,10 +41,10 @@ jobs:
       - name: Run unit tests (:app & :core)
         run: ./gradlew :app:testDebugUnitTest :core:testDebugUnitTest
 
-      - name: Build All 4 Debug APKs
+      - name: Build All 5 Debug APKs
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL }}
-        run: ./gradlew :app:assembleDebug :customer:assembleDebug :merchant:assembleDebug :driver:assembleDebug
+        run: ./gradlew :app:assembleDebug :customer:assembleDebug :merchant:assembleDebug :driver:assembleDebug :admin:assembleDebug
 
       - name: Decode Release Keystore (from GitHub Secrets only)
         if: ${{ secrets.KEYSTORE_BASE64 != '' }}
@@ -71,6 +71,7 @@ jobs:
             customer/build/outputs/apk/debug/*.apk
             merchant/build/outputs/apk/debug/*.apk
             driver/build/outputs/apk/debug/*.apk
+            admin/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
             app/build/reports/tests/testDebugUnitTest/

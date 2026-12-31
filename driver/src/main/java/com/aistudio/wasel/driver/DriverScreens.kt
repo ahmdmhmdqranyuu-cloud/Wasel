@@ -23,10 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeliveryDining
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,8 +39,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.aistudio.wasel.core.firebase.FirebaseSyncCard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -163,6 +170,8 @@ fun DriverAvailableTab(
             }
         } else {
             items(state.availableOrders, key = { it.id }) { order ->
+                val distKm = GeoUtils.distanceKm(order.storeLat, order.storeLng, order.customerLat, order.customerLng)
+                val etaMin = if (distKm > 0.0) GeoUtils.estimateEtaMinutes(distKm) else 0
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -172,17 +181,49 @@ fun DriverAvailableTab(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(order.storeName, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                GeoUtils.formatCurrency(order.driverPayout),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(order.storeName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("طلب #${order.id}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Surface(
+                                color = WaselBrandColors.DriverContainer,
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text(
+                                    "+${GeoUtils.formatCurrency(order.driverPayout)}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = WaselBrandColors.DriverPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        if (distKm > 0.0) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Route,
+                                    contentDescription = "المسافة المقدرة",
+                                    tint = WaselBrandColors.DriverPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    "المسافة ~${String.format(java.util.Locale.US, "%.1f", distKm)} كم • ~$etaMin د",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = WaselBrandColors.DriverPrimary,
+                                )
+                            }
                         }
                         Text("التوصيل إلى: ${order.deliveryAddress}", style = MaterialTheme.typography.bodyMedium)
-                        Text("التحصيل عند التسليم: ${GeoUtils.formatCurrency(order.total)}", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "التحصيل عند التسليم: ${GeoUtils.formatCurrency(order.total)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Button(
                             onClick = { onClaimOrder(order.id) },
                             modifier = Modifier
@@ -212,6 +253,9 @@ fun DriverActiveTab(
     val shown = if (showMode == 0) active else completed
 
     var pendingLocOrderId by remember { mutableStateOf("") }
+    var gpsFeedback by remember { mutableStateOf<String?>(null) }
+    var confirmDeliverOrder by remember { mutableStateOf<OrderDto?>(null) }
+
     val locLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { grants ->
@@ -220,9 +264,56 @@ fun DriverActiveTab(
         if (ok) {
             LocationServices.getFusedLocationProviderClient(context).lastLocation
                 .addOnSuccessListener { loc ->
-                    if (loc != null) onPushLocation(loc.latitude, loc.longitude, pendingLocOrderId)
+                    if (loc != null) {
+                        gpsFeedback = "تم إرسال إحداثياتك الحالية للعميل والمتجر."
+                        onPushLocation(loc.latitude, loc.longitude, pendingLocOrderId)
+                    } else {
+                        gpsFeedback = "تعذر قراءة إشارة GPS الآن — تأكد من تفعيل الموقع."
+                    }
                 }
+                .addOnFailureListener {
+                    gpsFeedback = "حدث خطأ أثناء قراءة الموقع الحالي."
+                }
+        } else {
+            gpsFeedback = "تم رفض إذن الموقع — فعّله لتحديث مسارك الحي."
         }
+    }
+
+    confirmDeliverOrder?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirmDeliverOrder = null },
+            icon = { Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = WaselBrandColors.Success) },
+            title = { Text("تأكيد تسليم الطلب #${target.id}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("العميل: ${target.customerName}")
+                    Text("العنوان: ${target.deliveryAddress}")
+                    Surface(
+                        color = WaselBrandColors.DriverContainer,
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(
+                            "المبلغ المطلوب تحصيله نقداً: ${GeoUtils.formatCurrency(target.total)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = WaselBrandColors.DriverPrimary,
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeliver(target.id)
+                        confirmDeliverOrder = null
+                    },
+                    modifier = Modifier.testTag("confirm_deliver_button"),
+                ) { Text("تأكيد التسليم") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeliverOrder = null }) { Text("إلغاء") }
+            },
+        )
     }
 
     LazyColumn(
@@ -244,6 +335,22 @@ fun DriverActiveTab(
                     label = { Text("المكتملة (${completed.size})") },
                     modifier = Modifier.testTag("driver_filter_completed"),
                 )
+            }
+        }
+        gpsFeedback?.let { msg ->
+            item {
+                Surface(
+                    color = WaselBrandColors.DriverContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        msg,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = WaselBrandColors.DriverPrimary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
         if (shown.isEmpty()) {
@@ -286,6 +393,20 @@ fun DriverActiveTab(
                             color = WaselBrandColors.DriverPrimary,
                             trackColor = WaselBrandColors.DriverContainer,
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            listOf("معيّن" to 0.25f, "استلام" to 0.55f, "بالطريق" to 0.80f, "تسليم" to 1.0f).forEach { (label, threshold) ->
+                                val reached = stepProgress >= threshold
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (reached) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (reached) WaselBrandColors.DriverPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                         Text("المتجر: ${order.storeName}", style = MaterialTheme.typography.bodyMedium)
                         Text("العميل: ${order.customerName} (${order.customerPhone})", style = MaterialTheme.typography.bodyMedium)
                         Text("العنوان: ${order.deliveryAddress}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -328,7 +449,15 @@ fun DriverActiveTab(
                                         .testTag("push_gps_${order.id}"),
                                 ) {
                                     Icon(Icons.Rounded.MyLocation, contentDescription = "تحديث موقعي")
-                                    Text(" تحديث GPS")
+                                    Text(" GPS")
+                                }
+                                if (order.customerPhone.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = { GeoUtils.openDialer(context, order.customerPhone) },
+                                        modifier = Modifier.testTag("call_customer_${order.id}"),
+                                    ) {
+                                        Icon(Icons.Rounded.Call, contentDescription = "اتصال بالعميل")
+                                    }
                                 }
                             }
                         }
@@ -343,7 +472,7 @@ fun DriverActiveTab(
                                 modifier = Modifier.fillMaxWidth().testTag("on_the_way_${order.id}"),
                             ) { Text("بدء التحرك للعميل") }
                             "ON_THE_WAY" -> Button(
-                                onClick = { onDeliver(order.id) },
+                                onClick = { confirmDeliverOrder = order },
                                 modifier = Modifier.fillMaxWidth().testTag("deliver_order_${order.id}"),
                             ) { Text("تأكيد التسليم وتحصيل ${GeoUtils.formatCurrency(order.total)}") }
                         }
@@ -409,14 +538,28 @@ fun DriverEarningsTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("طلب #${entry.orderId}", style = MaterialTheme.typography.labelLarge)
                             Text("تحصيل: ${GeoUtils.formatCurrency(entry.totalCollected)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Surface(
+                                color = if (entry.status == "SETTLED") Color(0xFFE7F7ED) else Color(0xFFFFF4E5),
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Text(
+                                    if (entry.status == "SETTLED") "مسوّى" else "مسجّل",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (entry.status == "SETTLED") WaselBrandColors.Success else WaselBrandColors.Warning,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                         Text("+${GeoUtils.formatCurrency(entry.driverPayout)}", style = MaterialTheme.typography.titleMedium, color = WaselBrandColors.Success)
                     }
                 }
             }
+        }
+        item {
+            FirebaseSyncCard(role = "DRIVER")
         }
         item {
             OutlinedButton(

@@ -360,3 +360,139 @@ test("media proxy rejects invalid file IDs cleanly without leaking secrets", asy
   const bad = await reqJson(env, "GET", "/v1/media/bad!");
   assert.equal(bad.status, 400);
 });
+
+test("admin dashboard endpoints: settings, safe user projection, suspension, coupons, and ledger settlement", async () => {
+  const env = createEnv();
+
+  // Public settings returns global defaults
+  const pubSettings = await reqJson(env, "GET", "/v1/settings");
+  assert.equal(pubSettings.status, 200);
+  assert.equal(pubSettings.data.settings.brand_name, "واصل");
+
+  // Bootstrap admin + customer + merchant + driver
+  await reqJson(env, "POST", "/v1/auth/bootstrap-admin", {
+    secret: env.ADMIN_BOOTSTRAP_SECRET,
+    name: "Root Admin",
+    email: "root@wasel.test",
+    password: "AdminPassword!9",
+  });
+  const admLogin = await reqJson(env, "POST", "/v1/auth/login", { email: "root@wasel.test", password: "AdminPassword!9" });
+  const adminToken = admLogin.data.token;
+  const adminId = admLogin.data.user.id;
+
+  const cust = await reqJson(env, "POST", "/v1/auth/register", {
+    name: "Mona",
+    email: "mona@wasel.test",
+    phone: "0110000001",
+    password: "CustomerPass1!",
+    role: "CUSTOMER",
+  });
+  const customerId = cust.data.user.id;
+  const customerToken = cust.data.token;
+
+  const merch = await reqJson(env, "POST", "/v1/auth/register", {
+    name: "Baker Ali",
+    email: "baker@wasel.test",
+    password: "MerchantPass1!",
+    role: "MERCHANT",
+  });
+  const merchantToken = merch.data.token;
+
+  const drv = await reqJson(env, "POST", "/v1/auth/register", {
+    name: "Captain Ziad",
+    email: "ziad@wasel.test",
+    password: "DriverPass1!",
+    role: "DRIVER",
+    vehicleType: "CAR",
+    vehiclePlate: "XYZ-777",
+  });
+  const driverId = drv.data.user.id;
+  const driverToken = drv.data.token;
+
+  // Non-admin blocked from all admin endpoints
+  assert.equal((await reqJson(env, "GET", "/v1/admin/users", undefined, customerToken)).status, 403);
+  assert.equal((await reqJson(env, "GET", "/v1/admin/stores", undefined, merchantToken)).status, 403);
+  assert.equal((await reqJson(env, "PATCH", "/v1/admin/settings", { brandName: "Hack" }, driverToken)).status, 403);
+
+  // Admin updates global settings and validates hex colors
+  assert.equal((await reqJson(env, "PATCH", "/v1/admin/settings", { primaryHex: "bad-color" }, adminToken)).status, 400);
+  const patched = await reqJson(env, "PATCH", "/v1/admin/settings", {
+    brandName: "واصل بلس",
+    primaryHex: "#4338CA",
+    defaultCommissionPercent: 15,
+    defaultDeliveryFee: 30,
+    defaultDriverPayout: 22,
+    supportPhone: "19999",
+  }, adminToken);
+  assert.equal(patched.status, 200);
+  assert.equal(patched.data.settings.brand_name, "واصل بلس");
+  assert.equal(patched.data.settings.default_commission_percent, 15);
+
+  // Admin creates store, approves, creates product, creates order -> verifies global commission default (15%) is used
+  const storeRes = await reqJson(env, "POST", "/v1/merchant/stores", { nameAr: "مخبز الشرق", address: "المعادي" }, merchantToken);
+  const storeId = storeRes.data.id;
+  assert.equal((await reqJson(env, "GET", "/v1/admin/stores", undefined, adminToken)).data.stores.length, 1);
+  assert.equal((await reqJson(env, "PATCH", `/v1/admin/stores/${storeId}`, { status: "INVALID" }, adminToken)).status, 400);
+  assert.equal((await reqJson(env, "PATCH", `/v1/admin/stores/${storeId}`, { status: "APPROVED", featured: true }, adminToken)).status, 200);
+  const prodRes = await reqJson(env, "POST", `/v1/merchant/stores/${storeId}/products`, { nameAr: "تورتة", price: 100 }, merchantToken);
+  const ordRes = await reqJson(env, "POST", "/v1/orders", {
+    storeId,
+    items: [{ productId: prodRes.data.id, qty: 1 }],
+    deliveryAddress: "شارع 9",
+  }, customerToken);
+  assert.equal(ordRes.status, 201);
+  assert.equal(ordRes.data.order.commissionAmount, 15); // inherited global 15%
+  assert.equal(ordRes.data.order.driverPayout, 22); // inherited global 22
+
+  // Complete delivery & settle ledger entry
+  const orderId = ordRes.data.order.id;
+  await reqJson(env, "PATCH", `/v1/admin/drivers/${driverId}`, { approvalStatus: "APPROVED" }, adminToken);
+  await reqJson(env, "POST", `/v1/orders/${orderId}/accept`, { prepMinutes: 15 }, merchantToken);
+  await reqJson(env, "POST", `/v1/orders/${orderId}/ready`, {}, merchantToken);
+  await reqJson(env, "POST", `/v1/orders/${orderId}/claim`, {}, driverToken);
+  await reqJson(env, "POST", `/v1/orders/${orderId}/pickup`, {}, driverToken);
+  await reqJson(env, "POST", `/v1/orders/${orderId}/deliver`, {}, driverToken);
+
+  const overview = await reqJson(env, "GET", "/v1/admin/overview", undefined, adminToken);
+  assert.equal(overview.status, 200);
+  assert.equal(overview.data.users, 4);
+  assert.equal(overview.data.stores, 1);
+  assert.equal(overview.data.drivers, 1);
+  assert.equal(overview.data.financial.commission, 15);
+
+  const ledgerList = await reqJson(env, "GET", "/v1/admin/ledger", undefined, adminToken);
+  const ledgerId = ledgerList.data.entries[0].id;
+  const settled = await reqJson(env, "PATCH", `/v1/admin/ledger/${ledgerId}`, {}, adminToken);
+  assert.equal(settled.status, 200);
+  assert.equal(settled.data.status, "SETTLED");
+  const driverProfile = await reqJson(env, "GET", "/v1/driver/profile", undefined, driverToken);
+  assert.equal(driverProfile.data.driver.unsettled_balance, 0);
+
+  // Admin drivers list & orders list
+  const driversList = await reqJson(env, "GET", "/v1/admin/drivers", undefined, adminToken);
+  assert.equal(driversList.data.drivers[0].name, "Captain Ziad");
+  const adminOrders = await reqJson(env, "GET", "/v1/admin/orders", undefined, adminToken);
+  assert.equal(adminOrders.data.orders.length, 1);
+
+  // Admin users list MUST NEVER leak password_hash or password_salt
+  const usersRes = await reqJson(env, "GET", "/v1/admin/users", undefined, adminToken);
+  assert.equal(usersRes.status, 200);
+  for (const u of usersRes.data.users) {
+    assert.equal("password_hash" in u, false);
+    assert.equal("password_salt" in u, false);
+  }
+
+  // Admin cannot suspend self; can suspend/unsuspend customer
+  assert.equal((await reqJson(env, "PATCH", `/v1/admin/users/${adminId}`, { suspended: true }, adminToken)).status, 400);
+  assert.equal((await reqJson(env, "PATCH", `/v1/admin/users/${customerId}`, { suspended: true }, adminToken)).status, 200);
+  assert.equal((await reqJson(env, "GET", "/v1/orders/my", undefined, customerToken)).status, 403);
+  assert.equal((await reqJson(env, "POST", "/v1/auth/login", { email: "mona@wasel.test", password: "CustomerPass1!" })).status, 401);
+  assert.equal((await reqJson(env, "PATCH", `/v1/admin/users/${customerId}`, { suspended: false }, adminToken)).status, 200);
+  assert.equal((await reqJson(env, "GET", "/v1/orders/my", undefined, customerToken)).status, 200);
+
+  // Coupons list & delete
+  await reqJson(env, "POST", "/v1/admin/coupons", { code: "SAVE20", discountPercent: 20 }, adminToken);
+  assert.equal((await reqJson(env, "GET", "/v1/admin/coupons", undefined, adminToken)).data.coupons.length, 1);
+  assert.equal((await reqJson(env, "DELETE", "/v1/admin/coupons/SAVE20", undefined, adminToken)).status, 200);
+  assert.equal((await reqJson(env, "GET", "/v1/admin/coupons", undefined, adminToken)).data.coupons.length, 0);
+});

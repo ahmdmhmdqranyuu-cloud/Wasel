@@ -54,8 +54,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.text.style.TextDecoration
 import com.aistudio.wasel.core.model.ProductDto
 import com.aistudio.wasel.core.ui.components.EmptyStateCard
+import com.aistudio.wasel.core.ui.components.MetricCard
 import com.aistudio.wasel.core.ui.components.StatusPill
 import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 import com.aistudio.wasel.core.util.GeoUtils
@@ -73,14 +78,20 @@ fun MerchantStoreAndProductsTab(
     var storeHours by remember { mutableStateOf("09:00 - 23:00") }
 
     var productSearch by remember { mutableStateOf("") }
+    var inventoryFilter by remember { mutableStateOf("ALL") }
     var showAddProduct by remember { mutableStateOf(false) }
     var prodName by remember { mutableStateOf("") }
     var prodPrice by remember { mutableStateOf("") }
+    var prodOriginalPrice by remember { mutableStateOf("") }
     var prodStock by remember { mutableStateOf("10") }
     var prodDesc by remember { mutableStateOf("") }
 
-    var editPriceProduct by remember { mutableStateOf<ProductDto?>(null) }
+    var editingProduct by remember { mutableStateOf<ProductDto?>(null) }
+    var editName by remember { mutableStateOf("") }
     var editPriceValue by remember { mutableStateOf("") }
+    var editOriginalPriceValue by remember { mutableStateOf("") }
+    var editStockValue by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<ProductDto?>(null) }
 
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -88,28 +99,80 @@ fun MerchantStoreAndProductsTab(
         if (uri != null) vm.uploadProductImage(uri)
     }
 
-    if (editPriceProduct != null) {
+    editingProduct?.let { target ->
         AlertDialog(
-            onDismissRequest = { editPriceProduct = null },
-            title = { Text("تعديل سعر ${editPriceProduct!!.nameAr}") },
+            onDismissRequest = { editingProduct = null },
+            title = { Text("تعديل المنتج والمخزون") },
             text = {
-                OutlinedTextField(
-                    value = editPriceValue,
-                    onValueChange = { editPriceValue = it },
-                    label = { Text("السعر الجديد (ج.م)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("اسم المنتج") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editPriceValue,
+                            onValueChange = { editPriceValue = it },
+                            label = { Text("السعر (ج.م)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = editOriginalPriceValue,
+                            onValueChange = { editOriginalPriceValue = it },
+                            label = { Text("قبل الخصم") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = editStockValue,
+                        onValueChange = { editStockValue = it.filter(Char::isDigit) },
+                        label = { Text("الكمية في المخزون") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             },
             confirmButton = {
-                Button(onClick = {
-                    val p = editPriceValue.toDoubleOrNull()
-                    if (p != null && p > 0) vm.updateProductPrice(editPriceProduct!!.id, p)
-                    editPriceProduct = null
-                }) { Text("حفظ") }
+                Button(
+                    onClick = {
+                        val p = editPriceValue.toDoubleOrNull()
+                        val orig = editOriginalPriceValue.toDoubleOrNull() ?: 0.0
+                        val st = editStockValue.toIntOrNull() ?: target.stock
+                        if (p != null && p > 0) {
+                            vm.updateProduct(target.id, editName, p, orig, st)
+                            editingProduct = null
+                        }
+                    },
+                    modifier = Modifier.testTag("save_product_edit_button"),
+                ) { Text("حفظ التعديلات") }
             },
-            dismissButton = { TextButton(onClick = { editPriceProduct = null }) { Text("إلغاء") } },
+            dismissButton = { TextButton(onClick = { editingProduct = null }) { Text("إلغاء") } },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("حذف المنتج؟") },
+            text = { Text("سيتم حذف «${target.nameAr}» نهائياً من قائمة متجرك.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.deleteProduct(target.id)
+                        deleteTarget = null
+                    },
+                    modifier = Modifier.testTag("confirm_delete_product_button"),
+                ) { Text("حذف") }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("إلغاء") } },
         )
     }
 
@@ -147,9 +210,20 @@ fun MerchantStoreAndProductsTab(
     }
 
     var hoursDraft by remember(store.id, store.openHours) { mutableStateOf(store.openHours) }
-    val filteredProducts = remember(state.products, productSearch) {
+    val lowStockCount = remember(state.products) { state.products.count { it.stock <= 5 } }
+    val availableCount = remember(state.products) { state.products.count { it.isAvailable } }
+    val filteredProducts = remember(state.products, productSearch, inventoryFilter) {
         val q = productSearch.trim()
-        if (q.isEmpty()) state.products else state.products.filter { it.nameAr.contains(q, ignoreCase = true) || it.nameEn.contains(q, ignoreCase = true) }
+        state.products.filter { p ->
+            val matchQ = q.isEmpty() || p.nameAr.contains(q, ignoreCase = true) || p.nameEn.contains(q, ignoreCase = true)
+            val matchFilter = when (inventoryFilter) {
+                "AVAILABLE" -> p.isAvailable
+                "UNAVAILABLE" -> !p.isAvailable
+                "LOW" -> p.stock <= 5
+                else -> true
+            }
+            matchQ && matchFilter
+        }
     }
 
     LazyColumn(
@@ -227,6 +301,13 @@ fun MerchantStoreAndProductsTab(
             }
         }
         item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricCard("المنتجات", "${state.products.size}", WaselBrandColors.MerchantPrimary, modifier = Modifier.weight(1f))
+                MetricCard("متاح", "$availableCount", WaselBrandColors.Success, modifier = Modifier.weight(1f))
+                MetricCard("منخفض", "$lowStockCount", WaselBrandColors.Warning, modifier = Modifier.weight(1f))
+            }
+        }
+        item {
             OutlinedTextField(
                 value = productSearch,
                 onValueChange = { productSearch = it },
@@ -237,6 +318,21 @@ fun MerchantStoreAndProductsTab(
                     .fillMaxWidth()
                     .testTag("merchant_product_search"),
             )
+        }
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("ALL" to "الكل", "AVAILABLE" to "متاح", "UNAVAILABLE" to "مخفي", "LOW" to "مخزون منخفض").forEach { (key, label) ->
+                    FilterChip(
+                        selected = inventoryFilter == key,
+                        onClick = { inventoryFilter = key },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("inventory_filter_$key"),
+                    )
+                }
+            }
         }
         if (showAddProduct) {
             item {
@@ -252,6 +348,15 @@ fun MerchantStoreAndProductsTab(
                                 onValueChange = { prodPrice = it },
                                 label = { Text("السعر") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = prodOriginalPrice,
+                                onValueChange = { prodOriginalPrice = it },
+                                label = { Text("قبل الخصم") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
                             OutlinedTextField(
@@ -259,6 +364,7 @@ fun MerchantStoreAndProductsTab(
                                 onValueChange = { prodStock = it.filter(Char::isDigit) },
                                 label = { Text("المخزون") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -277,18 +383,20 @@ fun MerchantStoreAndProductsTab(
                                     vm.addProduct(
                                         nameAr = prodName.trim(),
                                         price = price,
+                                        originalPrice = prodOriginalPrice.toDoubleOrNull() ?: 0.0,
                                         stock = prodStock.toIntOrNull() ?: 0,
                                         description = prodDesc.trim(),
                                         imageUrl = state.lastUploadedImageUrl,
                                     )
                                     prodName = ""
                                     prodPrice = ""
+                                    prodOriginalPrice = ""
                                     prodDesc = ""
                                     showAddProduct = false
                                 }
                             },
                             enabled = !state.isLoading,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().testTag("save_new_product_button"),
                         ) { Text("حفظ المنتج") }
                     }
                 }
@@ -329,10 +437,17 @@ fun MerchantStoreAndProductsTab(
                             Text(prod.nameAr, style = MaterialTheme.typography.titleMedium)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(GeoUtils.formatCurrency(prod.price), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                if (prod.originalPrice > prod.price) {
+                                    Text(
+                                        GeoUtils.formatCurrency(prod.originalPrice),
+                                        style = MaterialTheme.typography.labelSmall.copy(textDecoration = TextDecoration.LineThrough),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 if (prod.stock <= 5) {
                                     Surface(color = Color(0xFFFFF4E5), shape = RoundedCornerShape(6.dp)) {
                                         Text(
-                                            "مخزون منخفض (${prod.stock})",
+                                            "مخزون (${prod.stock})",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = WaselBrandColors.Warning,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -344,13 +459,22 @@ fun MerchantStoreAndProductsTab(
                             }
                         }
                         Switch(checked = prod.isAvailable, onCheckedChange = { vm.toggleProductAvailability(prod) })
-                        IconButton(onClick = {
-                            editPriceProduct = prod
-                            editPriceValue = prod.price.toString()
-                        }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "تعديل السعر")
+                        IconButton(
+                            onClick = {
+                                editingProduct = prod
+                                editName = prod.nameAr
+                                editPriceValue = prod.price.toString()
+                                editOriginalPriceValue = if (prod.originalPrice > 0) prod.originalPrice.toString() else ""
+                                editStockValue = prod.stock.toString()
+                            },
+                            modifier = Modifier.testTag("edit_product_${prod.id}"),
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "تعديل المنتج والمخزون")
                         }
-                        IconButton(onClick = { vm.deleteProduct(prod.id) }) {
+                        IconButton(
+                            onClick = { deleteTarget = prod },
+                            modifier = Modifier.testTag("delete_product_${prod.id}"),
+                        ) {
                             Icon(Icons.Rounded.Delete, contentDescription = "حذف المنتج", tint = WaselBrandColors.Danger)
                         }
                     }

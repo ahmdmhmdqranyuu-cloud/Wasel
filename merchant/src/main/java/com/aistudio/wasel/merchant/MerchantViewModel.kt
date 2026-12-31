@@ -215,7 +215,14 @@ class MerchantViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun addProduct(nameAr: String, price: Double, stock: Int, description: String, imageUrl: String) {
+    fun addProduct(
+        nameAr: String,
+        price: Double,
+        originalPrice: Double = 0.0,
+        stock: Int,
+        description: String,
+        imageUrl: String,
+    ) {
         val storeId = _state.value.selectedStore?.id ?: return
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
@@ -226,6 +233,7 @@ class MerchantViewModel(app: Application) : AndroidViewModel(app) {
                         nameAr = nameAr,
                         descriptionAr = description,
                         price = price,
+                        originalPrice = originalPrice.coerceAtLeast(0.0),
                         stock = stock,
                         imageUrl = imageUrl,
                     ),
@@ -254,6 +262,31 @@ class MerchantViewModel(app: Application) : AndroidViewModel(app) {
                 requireApi().updateProduct(productId, UpdateProductRequest(price = newPrice))
             }.onSuccess {
                 _state.update { it.copy(infoMessage = "تم تحديث السعر.") }
+                refreshAll()
+            }.onFailure { err -> _state.update { it.copy(errorMessage = WaselApiClient.extractErrorMessage(err)) } }
+        }
+    }
+
+    fun updateProduct(
+        productId: String,
+        nameAr: String,
+        price: Double,
+        originalPrice: Double,
+        stock: Int,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                requireApi().updateProduct(
+                    productId,
+                    UpdateProductRequest(
+                        nameAr = nameAr.trim().ifBlank { null },
+                        price = price,
+                        originalPrice = originalPrice.coerceAtLeast(0.0),
+                        stock = stock.coerceAtLeast(0),
+                    ),
+                )
+            }.onSuccess {
+                _state.update { it.copy(infoMessage = "تم تحديث بيانات المنتج والمخزون.") }
                 refreshAll()
             }.onFailure { err -> _state.update { it.copy(errorMessage = WaselApiClient.extractErrorMessage(err)) } }
         }
