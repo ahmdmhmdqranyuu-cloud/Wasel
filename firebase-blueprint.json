@@ -1,0 +1,350 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator allowlist entry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Admin email address." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Dynamic branding and platform policy controlled from Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string" },
+        "brandNameEn": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "primaryHex": { "type": "string" },
+        "secondaryHex": { "type": "string" },
+        "commissionPercent": { "type": "number" },
+        "defaultDeliveryFee": { "type": "number" },
+        "defaultDriverPayout": { "type": "number" },
+        "cancellationPolicy": { "type": "string" },
+        "workerBaseUrl": { "type": "string" },
+        "supportPhone": { "type": "string" },
+        "supportWhatsapp": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandName", "primaryHex", "secondaryHex", "commissionPercent", "defaultDeliveryFee", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Dynamic marketplace store category.",
+      "type": "object",
+      "properties": {
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameAr", "nameEn", "iconKey", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Promotional home banner managed by Admin.",
+      "type": "object",
+      "properties": {
+        "titleAr": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "subtitleAr": { "type": "string" },
+        "subtitleEn": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "targetCategoryId": { "type": "string" },
+        "targetStoreId": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleAr", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Discount coupon validated during checkout.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "discountPercent": { "type": "number" },
+        "maxDiscount": { "type": "number" },
+        "minOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "discountPercent", "maxDiscount", "minOrder", "active", "createdAt", "updatedAt"]
+    },
+    "DeliveryZone": {
+      "title": "DeliveryZone",
+      "description": "City delivery zone with fees, driver payout, and ETA.",
+      "type": "object",
+      "properties": {
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "city": { "type": "string" },
+        "deliveryFee": { "type": "number" },
+        "driverPayout": { "type": "number" },
+        "estimatedMinutes": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameAr", "city", "deliveryFee", "driverPayout", "estimatedMinutes", "active", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private customer/user profile scoped strictly to owner or admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "preferredLang": { "type": "string", "enum": ["ar", "en"] },
+        "favoriteStoreIds": { "type": "array" },
+        "favoriteProductIds": { "type": "array" },
+        "addresses": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "email", "preferredLang", "createdAt", "updatedAt"]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "Vendor storefront requiring admin approval before appearing in marketplace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "descriptionAr": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "zoneId": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "logoUrl": { "type": "string" },
+        "coverUrl": { "type": "string" },
+        "deliveryType": { "type": "string", "enum": ["PLATFORM", "STORE"] },
+        "deliveryFee": { "type": "number" },
+        "minOrder": { "type": "number" },
+        "estimatedMinutes": { "type": "integer" },
+        "ratingAvg": { "type": "number" },
+        "ratingCount": { "type": "integer" },
+        "openNow": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "nameAr", "categoryId", "address", "deliveryType", "status", "openNow", "featured", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Store product with denormalized ownerId for flat vendor isolation.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "descriptionAr": { "type": "string" },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "imageUrls": { "type": "array" },
+        "stock": { "type": "integer" },
+        "available": { "type": "boolean" },
+        "bestseller": { "type": "boolean" },
+        "options": { "type": "array" },
+        "addons": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storeId", "ownerId", "nameAr", "price", "stock", "available", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Synchronized multi-party order lifecycle across customer, vendor, driver, and admin.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "deliveryAddress": { "type": "string" },
+        "customerLat": { "type": "number" },
+        "customerLng": { "type": "number" },
+        "storeId": { "type": "string" },
+        "storeOwnerId": { "type": "string" },
+        "storeName": { "type": "string" },
+        "storeLat": { "type": "number" },
+        "storeLng": { "type": "number" },
+        "driverId": { "type": "string" },
+        "deliveryType": { "type": "string", "enum": ["PLATFORM", "STORE"] },
+        "zoneId": { "type": "string" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "couponCode": { "type": "string" },
+        "deliveryFee": { "type": "number" },
+        "commissionAmount": { "type": "number" },
+        "vendorNet": { "type": "number" },
+        "driverPayout": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["CASH_ON_DELIVERY"] },
+        "paymentStatus": { "type": "string", "enum": ["PENDING", "COLLECTED"] },
+        "notes": { "type": "string" },
+        "rejectReason": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "PREPARING", "READY", "WAITING_FOR_DRIVER", "DRIVER_ASSIGNED", "PICKED_UP", "ON_THE_WAY", "DELIVERED", "CANCELLED", "FAILED"] },
+        "statusHistory": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "storeId", "storeOwnerId", "storeName", "driverId", "deliveryType", "items", "subtotal", "discount", "deliveryFee", "commissionAmount", "vendorNet", "driverPayout", "total", "paymentMethod", "paymentStatus", "status", "createdAt", "updatedAt"]
+    },
+    "DriverProfile": {
+      "title": "DriverProfile",
+      "description": "Private driver profile and payout ledger summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "address": { "type": "string" },
+        "vehicleType": { "type": "string" },
+        "vehiclePlate": { "type": "string" },
+        "documentUrl": { "type": "string" },
+        "payoutAccount": { "type": "string" },
+        "zoneId": { "type": "string" },
+        "availabilityStatus": { "type": "string", "enum": ["ONLINE", "AVAILABLE", "BUSY", "OFFLINE", "SUSPENDED"] },
+        "approvalStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "SUSPENDED"] },
+        "activeOrderCount": { "type": "integer" },
+        "completedDeliveries": { "type": "integer" },
+        "totalEarnings": { "type": "number" },
+        "unsettledBalance": { "type": "number" },
+        "ratingAvg": { "type": "number" },
+        "ratingCount": { "type": "integer" },
+        "lastLat": { "type": "number" },
+        "lastLng": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "phone", "vehicleType", "availabilityStatus", "approvalStatus", "activeOrderCount", "completedDeliveries", "totalEarnings", "unsettledBalance", "createdAt", "updatedAt"]
+    },
+    "DriverPresence": {
+      "title": "DriverPresence",
+      "description": "Non-PII real-time driver availability and location for smart dispatch.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "zoneId": { "type": "string" },
+        "availabilityStatus": { "type": "string", "enum": ["ONLINE", "AVAILABLE", "BUSY", "OFFLINE", "SUSPENDED"] },
+        "approvalStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "SUSPENDED"] },
+        "activeOrderCount": { "type": "integer" },
+        "lastLat": { "type": "number" },
+        "lastLng": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "availabilityStatus", "approvalStatus", "activeOrderCount", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable financial transaction record for every order and settlement.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string" },
+        "storeId": { "type": "string" },
+        "storeOwnerId": { "type": "string" },
+        "driverId": { "type": "string" },
+        "type": { "type": "string", "enum": ["ORDER_SALE", "PLATFORM_COMMISSION", "DRIVER_PAYOUT", "SETTLEMENT"] },
+        "amount": { "type": "number" },
+        "grossAmount": { "type": "number" },
+        "commissionAmount": { "type": "number" },
+        "vendorNet": { "type": "number" },
+        "driverPayout": { "type": "number" },
+        "status": { "type": "string", "enum": ["RECORDED", "SETTLED"] },
+        "note": { "type": "string" },
+        "recordedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "type", "amount", "status", "recordedBy", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Rating and comment for a store, product, or driver.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "orderId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["STORE", "PRODUCT", "DRIVER"] },
+        "targetId": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "targetType", "targetId", "rating", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer/vendor/driver complaint or support request.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "orderId": { "type": "string" },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Real-time in-app notification for order and account events.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string" },
+        "role": { "type": "string", "enum": ["CUSTOMER", "VENDOR", "DRIVER", "ADMIN"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string" },
+        "orderId": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "role", "title", "body", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Admin allowlist." },
+    "/app_config/{configId}": { "schema": { "$ref": "#/entities/AppConfig" }, "description": "Global dynamic branding and policy config." },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Dynamic store categories." },
+    "/banners/{bannerId}": { "schema": { "$ref": "#/entities/Banner" }, "description": "Promotional home banners." },
+    "/coupons/{couponId}": { "schema": { "$ref": "#/entities/Coupon" }, "description": "Discount coupons." },
+    "/delivery_zones/{zoneId}": { "schema": { "$ref": "#/entities/DeliveryZone" }, "description": "Delivery zones and fees." },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Private user profiles." },
+    "/stores/{storeId}": { "schema": { "$ref": "#/entities/Store" }, "description": "Vendor storefronts." },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Store products." },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "Marketplace orders." },
+    "/drivers/{driverId}": { "schema": { "$ref": "#/entities/DriverProfile" }, "description": "Private driver profiles." },
+    "/driver_presence/{driverId}": { "schema": { "$ref": "#/entities/DriverPresence" }, "description": "Non-PII driver dispatch presence." },
+    "/ledger/{entryId}": { "schema": { "$ref": "#/entities/LedgerEntry" }, "description": "Immutable financial ledger." },
+    "/reviews/{reviewId}": { "schema": { "$ref": "#/entities/Review" }, "description": "Store, product, and driver reviews." },
+    "/tickets/{ticketId}": { "schema": { "$ref": "#/entities/SupportTicket" }, "description": "Support complaints and replies." },
+    "/notifications/{notifId}": { "schema": { "$ref": "#/entities/AppNotification" }, "description": "Real-time notifications." }
+  }
+}

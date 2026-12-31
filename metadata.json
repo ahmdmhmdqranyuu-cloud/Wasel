@@ -1,0 +1,6 @@
+{
+  "name": "واصل",
+  "description": "منصة تسوق وتوصيل متعددة المتاجر تشمل تطبيق العميل ولوحة البائع ونظام الدليفري ولوحة الإدارة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
