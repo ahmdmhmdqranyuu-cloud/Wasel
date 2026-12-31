@@ -25,8 +25,10 @@ import com.aistudio.wasel.core.model.IdStatusResponse
 import com.aistudio.wasel.core.model.LocationUpdateRequest
 import com.aistudio.wasel.core.model.LoginRequest
 import com.aistudio.wasel.core.model.MerchantReportResponse
+import com.aistudio.wasel.core.model.NearbyDriversResponse
 import com.aistudio.wasel.core.model.NotificationsResponse
 import com.aistudio.wasel.core.model.OkResponse
+import com.aistudio.wasel.core.model.OrderDetailResponse
 import com.aistudio.wasel.core.model.OrderTrackingResponse
 import com.aistudio.wasel.core.model.OrdersResponse
 import com.aistudio.wasel.core.model.ProductsResponse
@@ -34,15 +36,18 @@ import com.aistudio.wasel.core.model.ReasonRequest
 import com.aistudio.wasel.core.model.RegisterRequest
 import com.aistudio.wasel.core.model.ReviewRequest
 import com.aistudio.wasel.core.model.ReviewResponse
+import com.aistudio.wasel.core.model.StoreDetailResponse
 import com.aistudio.wasel.core.model.StoresResponse
 import com.aistudio.wasel.core.model.UpdateAdminDriverRequest
 import com.aistudio.wasel.core.model.UpdateAdminStoreRequest
 import com.aistudio.wasel.core.model.UpdateAdminUserRequest
 import com.aistudio.wasel.core.model.UpdateProductRequest
+import com.aistudio.wasel.core.model.UpdateProfileRequest
 import com.aistudio.wasel.core.model.UpdateSettingsRequest
 import com.aistudio.wasel.core.model.UpdateSettingsResponse
 import com.aistudio.wasel.core.model.UpdateStoreRequest
 import com.aistudio.wasel.core.model.UploadResponse
+import com.aistudio.wasel.core.model.UserProfileResponse
 import com.aistudio.wasel.core.model.ZonesResponse
 import okhttp3.MultipartBody
 import retrofit2.http.Body
@@ -66,11 +71,23 @@ interface WaselApiService {
     @POST("v1/auth/login")
     suspend fun login(@Body body: LoginRequest): AuthResponse
 
+    @GET("v1/auth/me")
+    suspend fun getMe(): UserProfileResponse
+
+    @PATCH("v1/auth/me")
+    suspend fun updateMe(@Body body: UpdateProfileRequest): UserProfileResponse
+
+    @POST("v1/auth/refresh")
+    suspend fun refreshToken(): AuthResponse
+
     @POST("v1/devices/register")
     suspend fun registerDevice(@Body body: DeviceTokenRequest): OkResponse
 
     @GET("v1/notifications")
     suspend fun getNotifications(): NotificationsResponse
+
+    @PATCH("v1/notifications/{id}/read")
+    suspend fun markNotificationRead(@Path("id") notificationId: String): OkResponse
 
     // Public catalog
     @GET("v1/categories")
@@ -85,8 +102,18 @@ interface WaselApiService {
         @Query("q") q: String? = null,
     ): StoresResponse
 
+    @GET("v1/stores/{id}")
+    suspend fun getStoreDetail(@Path("id") storeId: String): StoreDetailResponse
+
     @GET("v1/stores/{id}/products")
     suspend fun getStoreProducts(@Path("id") storeId: String): ProductsResponse
+
+    @GET("v1/drivers/nearby")
+    suspend fun getNearbyDrivers(
+        @Query("lat") lat: Double? = null,
+        @Query("lng") lng: Double? = null,
+        @Query("radiusKm") radiusKm: Double? = null,
+    ): NearbyDriversResponse
 
     // Customer orders
     @POST("v1/orders")
@@ -94,6 +121,9 @@ interface WaselApiService {
 
     @GET("v1/orders/my")
     suspend fun getMyOrders(): OrdersResponse
+
+    @GET("v1/orders/{id}")
+    suspend fun getOrderDetail(@Path("id") orderId: String): OrderDetailResponse
 
     @GET("v1/orders/{id}/tracking")
     suspend fun getOrderTracking(@Path("id") orderId: String): OrderTrackingResponse

@@ -67,6 +67,8 @@ import com.example.ui.components.DrawableBannerImage
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RemoteImageOrFallback
 import com.example.ui.components.StatusPill
+import com.aistudio.wasel.core.ui.components.GlossyOrangeIcon
+import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 import com.example.ui.components.categoryIconForKey
 import com.example.ui.strings.LocalAppStrings
 import com.example.ui.theme.WaselAmber
@@ -97,7 +99,7 @@ fun CustomerHomeScreen(
 ) {
     val s = LocalAppStrings.current
     val effectiveCategories = categories.filter { it.active }.ifEmpty {
-        DEFAULT_CATEGORIES.take(10).mapIndexed { idx, seed ->
+        DEFAULT_CATEGORIES.take(12).mapIndexed { idx, seed ->
             Category(id = seed.slug, nameAr = seed.nameAr, nameEn = seed.nameEn, iconKey = seed.iconKey, sortOrder = idx.toLong())
         }
     }
@@ -106,62 +108,64 @@ fun CustomerHomeScreen(
     val bestsellers = products.filter { it.bestseller }.ifEmpty { products.take(10) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize().background(WaselBrandColors.Background),
         contentPadding = PaddingValues(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Top Brand & Address Header
+        // Top Brand & Address Header (clean white card matching reference mockup)
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                MaterialTheme.colorScheme.background,
-                            )
-                        )
-                    )
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            Surface(
+                color = Color.White,
+                shadowElevation = 1.dp,
+                shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f).clickable(onClick = onOpenAccount),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f).clickable(onClick = onOpenAccount),
                         ) {
-                            Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(WaselBrandColors.BrandOrangeBright, WaselBrandColors.BrandOrangeDeep),
+                                        ),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                            }
+                            Column {
+                                Text(
+                                    text = "$brandName · ${s.deliverTo}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = WaselBrandColors.BrandOrange,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = selectedAddress?.label?.ifBlank { selectedAddress.details } ?: s.selectAddress,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                        Column {
-                            Text(
-                                text = "$brandName · ${s.deliverTo}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = selectedAddress?.label?.ifBlank { selectedAddress.details } ?: s.selectAddress,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = onOpenNotifications,
                             modifier = Modifier.testTag("home_notifications_button"),
@@ -199,33 +203,49 @@ fun CustomerHomeScreen(
                     }
                 }
 
-                // Universal Search Trigger Bar
+                // Universal Search Trigger Bar (matching Wassally orange pill)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(999.dp))
                         .clickable(onClick = onOpenSearch)
                         .testTag("home_search_bar"),
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(16.dp),
-                    shadowElevation = 2.dp,
+                    color = Color(0xFFF6F6F8),
+                    shape = RoundedCornerShape(999.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFECECEE)),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Icon(Icons.Rounded.Search, contentDescription = s.navSearch, tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            text = s.searchHint,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = s.navSearch, tint = WaselBrandColors.BrandOrange)
+                            Text(
+                                text = s.searchHint,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = WaselBrandColors.Muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(WaselBrandColors.BrandOrange),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
+            }
             }
         }
 
@@ -246,9 +266,9 @@ fun CustomerHomeScreen(
             } else {
                 listOf(
                     Triple(
-                        if (s.isRtl) "أشهى المطاعم تصل ساخنة" else "Top restaurants, hot & fast",
-                        if (s.isRtl) "توصيل سريع وتتبع مباشر للمندوب" else "Fast delivery & live tracking",
-                        R.drawable.img_hero_food,
+                        if (s.isRtl) "عرض خاص • خصم 30%" else "Special Offer • 30% Off",
+                        if (s.isRtl) "على طلبك الأول من أشهى المطاعم" else "On your first order from top restaurants",
+                        com.aistudio.wasel.core.R.drawable.img_promo_burger,
                     ),
                     Triple(
                         if (s.isRtl) "السوبر ماركت والخضار الطازجة" else "Fresh groceries in minutes",
@@ -286,8 +306,9 @@ fun CustomerHomeScreen(
                                 .background(
                                     Brush.horizontalGradient(
                                         colors = listOf(
-                                            Color.Black.copy(alpha = 0.72f),
-                                            Color.Black.copy(alpha = 0.20f),
+                                            WaselBrandColors.BrandOrangeDeep.copy(alpha = 0.86f),
+                                            WaselBrandColors.BrandOrange.copy(alpha = 0.32f),
+                                            Color.Transparent,
                                         )
                                     )
                                 )
@@ -330,32 +351,34 @@ fun CustomerHomeScreen(
                     items(effectiveCategories, key = { it.id }) { cat ->
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier
-                                .width(76.dp)
+                                .width(78.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable { onSelectCategory(cat.id) }
                                 .padding(vertical = 4.dp),
                         ) {
                             Surface(
-                                color = MaterialTheme.colorScheme.surface,
+                                color = Color.White,
                                 shape = RoundedCornerShape(18.dp),
-                                shadowElevation = 1.dp,
-                                modifier = Modifier.size(62.dp),
+                                shadowElevation = 1.5.dp,
+                                border = androidx.compose.foundation.BorderStroke(0.75.dp, Color(0xFFECECEE)),
+                                modifier = Modifier.size(64.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = categoryIconForKey(cat.iconKey),
+                                    GlossyOrangeIcon(
+                                        icon = categoryIconForKey(cat.iconKey + " " + cat.nameAr),
                                         contentDescription = cat.nameAr,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(28.dp),
+                                        size = 34.dp,
                                     )
                                 }
                             }
                             Text(
                                 text = if (s.isRtl) cat.nameAr else cat.nameEn.ifBlank { cat.nameAr },
                                 style = MaterialTheme.typography.labelSmall,
-                                maxLines = 2,
+                                fontWeight = FontWeight.Bold,
+                                color = WaselBrandColors.Ink,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }

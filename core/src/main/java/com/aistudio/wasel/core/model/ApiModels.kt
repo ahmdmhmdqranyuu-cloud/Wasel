@@ -38,6 +38,13 @@ data class AuthResponse(
     val user: UserDto = UserDto(),
 )
 
+data class UserProfileResponse(val user: UserDto = UserDto())
+
+data class UpdateProfileRequest(
+    val name: String? = null,
+    val phone: String? = null,
+)
+
 data class OkResponse(
     val ok: Boolean = false,
     val status: String = "",
@@ -99,11 +106,13 @@ data class StoreDto(
     val status: String = "PENDING",
     @Json(name = "rating_avg") val ratingAvg: Double = 0.0,
     @Json(name = "rating_count") val ratingCount: Int = 0,
+    @Json(name = "product_count") val productCount: Int = 0,
 ) {
     val isOpen: Boolean get() = openNow == 1
 }
 
 data class StoresResponse(val stores: List<StoreDto> = emptyList())
+data class StoreDetailResponse(val store: StoreDto = StoreDto())
 
 data class CreateStoreRequest(
     val nameAr: String,
@@ -257,6 +266,8 @@ data class OrderHistoryDto(
     @Json(name = "created_at") val createdAt: Long = 0L,
 )
 
+data class OrderDetailResponse(val order: OrderDto = OrderDto())
+
 data class OrderTrackingResponse(
     val order: OrderDto = OrderDto(),
     val history: List<OrderHistoryDto> = emptyList(),
@@ -283,10 +294,29 @@ data class NotificationDto(
     val title: String = "",
     val body: String = "",
     @Json(name = "order_id") val orderId: String = "",
+    @Json(name = "read_flag") val readFlag: Int = 0,
     @Json(name = "created_at") val createdAt: Long = 0L,
-)
+) {
+    val isRead: Boolean get() = readFlag == 1
+}
 
 data class NotificationsResponse(val notifications: List<NotificationDto> = emptyList())
+
+data class NearbyDriverDto(
+    @Json(name = "user_id") val userId: String = "",
+    val name: String = "",
+    @Json(name = "vehicle_type") val vehicleType: String = "MOTORCYCLE",
+    @Json(name = "vehicle_plate") val vehiclePlate: String = "",
+    @Json(name = "zone_id") val zoneId: String = "",
+    @Json(name = "availability_status") val availabilityStatus: String = "AVAILABLE",
+    @Json(name = "last_lat") val lastLat: Double = 0.0,
+    @Json(name = "last_lng") val lastLng: Double = 0.0,
+    @Json(name = "completed_deliveries") val completedDeliveries: Int = 0,
+    @Json(name = "distance_km") val distanceKm: Double = 0.0,
+    @Json(name = "eta_minutes") val etaMinutes: Int = 0,
+)
+
+data class NearbyDriversResponse(val drivers: List<NearbyDriverDto> = emptyList())
 
 data class DeviceTokenRequest(
     val fcmToken: String,

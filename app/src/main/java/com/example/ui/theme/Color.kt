@@ -1,28 +1,33 @@
 package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 
-// Default Wasel Brand Palette (overridden dynamically from Admin app_config/main)
-val WaselCoral = Color(0xFFE1481F)
-val WaselCoralDark = Color(0xFFB93613)
-val WaselCoralSoft = Color(0xFFFFEFEA)
+// Unified Wasel Orange Brand Palette matching reference UI mockups
+val WaselCoral = WaselBrandColors.BrandOrange
+val WaselCoralBright = WaselBrandColors.BrandOrangeBright
+val WaselCoralDark = WaselBrandColors.BrandOrangeDeep
+val WaselCoralSoft = WaselBrandColors.BrandPeach
 
-val WaselEmerald = Color(0xFF0F8A6E)
-val WaselEmeraldSoft = Color(0xFFE6F6F2)
+val WaselEmerald = WaselBrandColors.Success
+val WaselEmeraldSoft = WaselBrandColors.SuccessContainer
+
+val WaselTeal = WaselBrandColors.Teal
+val WaselTealSoft = WaselBrandColors.TealContainer
 
 val WaselAmber = Color(0xFFF59E0B)
 val WaselAmberSoft = Color(0xFFFEF3C7)
 
-val WaselCrimson = Color(0xFFDC2626)
+val WaselCrimson = WaselBrandColors.Danger
 val WaselCrimsonSoft = Color(0xFFFEE2E2)
 
-val WarmBackground = Color(0xFFFAF8F6)
-val WarmSurface = Color(0xFFFFFFFF)
-val WarmSurfaceVariant = Color(0xFFF3EFEA)
-val WarmOutline = Color(0xFFE6DFD8)
+val WarmBackground = WaselBrandColors.Background
+val WarmSurface = WaselBrandColors.Surface
+val WarmSurfaceVariant = Color(0xFFF3F4F6)
+val WarmOutline = WaselBrandColors.Border
 
-val EspressoInk = Color(0xFF1E1A18)
-val EspressoMuted = Color(0xFF6B625C)
+val EspressoInk = WaselBrandColors.Ink
+val EspressoMuted = WaselBrandColors.Muted
 
 val DarkBackground = Color(0xFF141110)
 val DarkSurface = Color(0xFF1E1A18)

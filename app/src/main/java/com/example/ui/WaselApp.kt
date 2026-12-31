@@ -83,9 +83,17 @@ import com.example.ui.screens.WaselAppMode
 import com.example.ui.strings.ArabicStrings
 import com.example.ui.strings.EnglishStrings
 import com.example.ui.strings.LocalAppStrings
+import com.aistudio.wasel.core.ui.components.BrandNavItem
+import com.aistudio.wasel.core.ui.components.WaselPillBottomBar
+import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 import com.example.ui.theme.WaselEmerald
 import com.example.ui.theme.WaselTheme
 import com.example.ui.viewmodel.LocalMarketplaceViewModel
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.imePadding
 
 private enum class CustomerSubScreen {
     NONE, STORE, PRODUCT, CART, NOTIFICATIONS, SUPPORT, TRACK_ORDER
@@ -213,25 +221,33 @@ fun WaselApp(
         }
     }
 
-    // Dedicated visual identity per separated app
+    // Unified orange brand identity across Customer / Vendor / Driver matching the reference design
     val modePrimaryHex = when (appMode) {
-        WaselAppMode.VENDOR -> "#1D4ED8"
-        WaselAppMode.DRIVER -> "#0F8A6E"
-        WaselAppMode.ADMIN -> "#1E1A18"
-        else -> config.primaryHex
+        WaselAppMode.ADMIN -> "#4338CA"
+        else -> "#F25C05"
     }
-    val modeSecondaryHex = when (appMode) {
-        WaselAppMode.DRIVER -> "#0B6B54"
-        else -> config.secondaryHex
-    }
+    val modeSecondaryHex = "#0F9D8A"
 
     val customerTabs = listOf(
         NavTab(strings.navHome, Icons.Rounded.Home, Icons.Outlined.Home, tag = "nav_home"),
-        NavTab(strings.navCategories, Icons.Rounded.Category, Icons.Outlined.Category, tag = "nav_categories"),
+        NavTab(strings.navCategories, Icons.Rounded.GridView, Icons.Outlined.GridView, tag = "nav_categories"),
         NavTab(strings.navSearch, Icons.Rounded.Search, Icons.Outlined.Search, tag = "nav_search"),
         NavTab(strings.navOrders, Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong, badgeCount = activeCustomerOrdersCount, tag = "nav_orders"),
         NavTab(strings.navAccount, Icons.Rounded.Person, Icons.Outlined.Person, tag = "nav_account"),
     )
+    val brandNavItems = customerTabs.map {
+        BrandNavItem(
+            label = it.label,
+            icon = it.unselectedIcon,
+            activeIcon = it.selectedIcon,
+            badgeCount = it.badgeCount,
+            testTag = it.tag,
+        )
+    }
+
+    val hasGradientTopHeader = (appMode == WaselAppMode.CUSTOMER && customerSub == CustomerSubScreen.NONE) ||
+        appMode == WaselAppMode.VENDOR ||
+        (appMode == WaselAppMode.DRIVER && driverTrackingOrderId == null)
 
     CompositionLocalProvider(LocalAppStrings provides strings) {
         WaselTheme(
@@ -240,38 +256,27 @@ fun WaselApp(
             isRtl = strings.isRtl,
         ) {
             Scaffold(
-                contentWindowInsets = WindowInsets.safeDrawing,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
+                containerColor = WaselBrandColors.Background,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.navigationBarsPadding()) },
                 bottomBar = {
                     if (appMode == WaselAppMode.CUSTOMER && customerSub == CustomerSubScreen.NONE) {
-                        NavigationBar {
-                            customerTabs.forEachIndexed { idx, tab ->
-                                NavigationBarItem(
-                                    selected = customerTab == idx,
-                                    onClick = { customerTab = idx },
-                                    modifier = Modifier.testTag(tab.tag),
-                                    icon = {
-                                        BadgedBox(badge = {
-                                            if (tab.badgeCount > 0) {
-                                                Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                                                    Text("${tab.badgeCount}")
-                                                }
-                                            }
-                                        }) {
-                                            Icon(
-                                                imageVector = if (customerTab == idx) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tab.label,
-                                            )
-                                        }
-                                    },
-                                    label = { Text(tab.label, maxLines = 1) },
-                                )
-                            }
-                        }
+                        WaselPillBottomBar(
+                            items = brandNavItems,
+                            selectedIndex = customerTab,
+                            onSelect = { customerTab = it },
+                            applyNavigationBarsPadding = true,
+                        )
                     }
                 },
             ) { padding ->
-                Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = padding.calculateBottomPadding())
+                        .then(if (hasGradientTopHeader) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
+                        .imePadding(),
+                ) {
                     when (appMode) {
                         // ===== 0. 3-APP LAUNCHER HUB =====
                         WaselAppMode.HUB -> AppSuiteHubScreen(
@@ -298,8 +303,8 @@ fun WaselApp(
                             Column(modifier = Modifier.fillMaxSize()) {
                                 if (customerSub == CustomerSubScreen.NONE) {
                                     ActiveAppSwitcherBar(
-                                        appName = if (strings.isRtl) "$brandLabel · تطبيق العميل" else "$brandLabel · Customer App",
-                                        accentColor = MaterialTheme.colorScheme.primary,
+                                        appName = if (strings.isRtl) "$brandLabel - تطبيق العميل" else "$brandLabel - Customer App",
+                                        accentColor = WaselBrandColors.BrandOrange,
                                         icon = Icons.Rounded.ShoppingBag,
                                         onSwitchApp = { appMode = WaselAppMode.HUB },
                                     )
@@ -517,8 +522,8 @@ fun WaselApp(
                             BackHandler { appMode = WaselAppMode.HUB }
                             Column(modifier = Modifier.fillMaxSize()) {
                                 ActiveAppSwitcherBar(
-                                    appName = if (strings.isRtl) "$brandLabel شريك · تطبيق البائع" else "$brandLabel Partner · Vendor App",
-                                    accentColor = Color(0xFF1D4ED8),
+                                    appName = if (strings.isRtl) "$brandLabel - تطبيق التاجر" else "$brandLabel - Merchant App",
+                                    accentColor = WaselBrandColors.BrandOrange,
                                     icon = Icons.Rounded.Storefront,
                                     onSwitchApp = { appMode = WaselAppMode.HUB },
                                 )
@@ -559,8 +564,8 @@ fun WaselApp(
                                 BackHandler { appMode = WaselAppMode.HUB }
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     ActiveAppSwitcherBar(
-                                        appName = if (strings.isRtl) "$brandLabel كابتن · تطبيق الدليفري" else "$brandLabel Captain · Driver App",
-                                        accentColor = WaselEmerald,
+                                        appName = if (strings.isRtl) "$brandLabel - تطبيق المندوب" else "$brandLabel - Driver App",
+                                        accentColor = WaselBrandColors.BrandOrange,
                                         icon = Icons.Rounded.DeliveryDining,
                                         onSwitchApp = { appMode = WaselAppMode.HUB },
                                     )

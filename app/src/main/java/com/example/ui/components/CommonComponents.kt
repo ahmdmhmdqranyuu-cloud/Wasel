@@ -79,25 +79,8 @@ import com.example.ui.theme.WaselCrimson
 import com.example.ui.theme.WaselEmerald
 import kotlinx.coroutines.launch
 
-fun categoryIconForKey(iconKey: String): ImageVector = when (iconKey.lowercase()) {
-    "restaurant" -> Icons.Rounded.Restaurant
-    "fastfood" -> Icons.Rounded.Fastfood
-    "bakery" -> Icons.Rounded.BakeryDining
-    "supermarket" -> Icons.Rounded.LocalGroceryStore
-    "grocery" -> Icons.Rounded.ShoppingBasket
-    "eco", "spice" -> Icons.Rounded.Eco
-    "meat", "fish" -> Icons.Rounded.SetMeal
-    "drink" -> Icons.Rounded.LocalCafe
-    "pharmacy" -> Icons.Rounded.LocalPharmacy
-    "beauty", "perfume" -> Icons.Rounded.Spa
-    "clothing", "shoes" -> Icons.Rounded.Checkroom
-    "watch" -> Icons.Rounded.Watch
-    "phone" -> Icons.Rounded.Smartphone
-    "electronics" -> Icons.Rounded.Devices
-    "appliance" -> Icons.Rounded.Kitchen
-    "cleaning" -> Icons.Rounded.CleaningServices
-    else -> Icons.Rounded.Storefront
-}
+fun categoryIconForKey(iconKey: String): ImageVector =
+    com.aistudio.wasel.core.ui.components.waselCategoryIconFor(iconKey)
 
 @Composable
 fun StatusPill(

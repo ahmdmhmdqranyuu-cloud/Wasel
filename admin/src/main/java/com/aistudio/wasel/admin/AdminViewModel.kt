@@ -25,6 +25,7 @@ import com.aistudio.wasel.core.model.ZoneDto
 import com.aistudio.wasel.core.network.ApiNotConfiguredException
 import com.aistudio.wasel.core.network.WaselApiClient
 import com.aistudio.wasel.core.storage.TokenStore
+import com.aistudio.wasel.core.ui.components.BackendConnectionState
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +36,9 @@ import kotlinx.coroutines.launch
 
 data class AdminUiState(
     val isConfigured: Boolean = WaselApiClient.isConfigured(BuildConfig.API_BASE_URL),
+    val connectionState: BackendConnectionState = if (WaselApiClient.isConfigured(BuildConfig.API_BASE_URL)) {
+        BackendConnectionState.CHECKING
+    } else BackendConnectionState.NOT_CONFIGURED,
     val sessionReady: Boolean = false,
     val user: UserDto? = null,
     val isLoading: Boolean = false,
@@ -111,6 +115,7 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
             runCatching {
                 val svc = requireApi()
+                svc.health()
                 val overviewDef = async { svc.getAdminOverview() }
                 val storesDef = async { svc.getAdminStores().stores }
                 val driversDef = async { svc.getAdminDrivers().drivers }
@@ -135,6 +140,7 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update {
                     it.copy(
                         isLoading = false,
+                        connectionState = BackendConnectionState.CONFIGURED_ONLINE,
                         overview = snap.overview,
                         stores = snap.stores,
                         drivers = snap.drivers,
@@ -147,7 +153,13 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }.onFailure { err ->
-                _state.update { it.copy(isLoading = false, errorMessage = WaselApiClient.extractErrorMessage(err)) }
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        connectionState = if (it.isConfigured) BackendConnectionState.OFFLINE else BackendConnectionState.NOT_CONFIGURED,
+                        errorMessage = WaselApiClient.extractErrorMessage(err),
+                    )
+                }
             }
         }
     }

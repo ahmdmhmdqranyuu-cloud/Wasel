@@ -496,3 +496,75 @@ test("admin dashboard endpoints: settings, safe user projection, suspension, cou
   assert.equal((await reqJson(env, "DELETE", "/v1/admin/coupons/SAVE20", undefined, adminToken)).status, 200);
   assert.equal((await reqJson(env, "GET", "/v1/admin/coupons", undefined, adminToken)).data.coupons.length, 0);
 });
+
+test("auth profile/refresh, store detail, nearby driver routing, order detail, and notification read", async () => {
+  const env = createEnv();
+  await reqJson(env, "POST", "/v1/auth/bootstrap-admin", {
+    secret: env.ADMIN_BOOTSTRAP_SECRET,
+    name: "Admin",
+    email: "adm@routing.test",
+    password: "AdminPassword!1",
+  });
+  const adminToken = (await reqJson(env, "POST", "/v1/auth/login", { email: "adm@routing.test", password: "AdminPassword!1" })).data.token;
+
+  const cust = await reqJson(env, "POST", "/v1/auth/register", { name: "Nadia", email: "nadia@routing.test", phone: "0120001", password: "Password!1", role: "CUSTOMER" });
+  const customerToken = cust.data.token;
+  const merch = await reqJson(env, "POST", "/v1/auth/register", { name: "Store Owner", email: "owner@routing.test", password: "Password!1", role: "MERCHANT" });
+  const merchantToken = merch.data.token;
+  const drv = await reqJson(env, "POST", "/v1/auth/register", {
+    name: "Fast Driver",
+    email: "drv@routing.test",
+    password: "Password!1",
+    role: "DRIVER",
+    payoutAccount: "SECRET-BANK-999",
+  });
+  const driverId = drv.data.user.id;
+  const driverToken = drv.data.token;
+
+  // Auth /me get, patch, refresh
+  const me = await reqJson(env, "GET", "/v1/auth/me", undefined, customerToken);
+  assert.equal(me.status, 200);
+  assert.equal(me.data.user.email, "nadia@routing.test");
+  const patchedMe = await reqJson(env, "PATCH", "/v1/auth/me", { name: "Nadia Ali", phone: "0129999", role: "ADMIN" }, customerToken);
+  assert.equal(patchedMe.status, 200);
+  assert.equal(patchedMe.data.user.name, "Nadia Ali");
+  assert.equal(patchedMe.data.user.role, "CUSTOMER"); // cannot self-escalate
+  const refreshed = await reqJson(env, "POST", "/v1/auth/refresh", {}, customerToken);
+  assert.equal(refreshed.status, 200);
+  assert.ok(refreshed.data.token.length > 20);
+
+  // Store detail with product_count
+  const st = await reqJson(env, "POST", "/v1/merchant/stores", { nameAr: "كافيه النور", address: "الزمالك", latitude: 30.06, longitude: 31.22 }, merchantToken);
+  await reqJson(env, "PATCH", `/v1/admin/stores/${st.data.id}`, { status: "APPROVED" }, adminToken);
+  const prod = await reqJson(env, "POST", `/v1/merchant/stores/${st.data.id}/products`, { nameAr: "قهوة", price: 50 }, merchantToken);
+  const detail = await reqJson(env, "GET", `/v1/stores/${st.data.id}`);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.data.store.product_count, 1);
+
+  // Nearby driver routing sorted by distance and excluding payout_account / email
+  await reqJson(env, "PATCH", `/v1/admin/drivers/${driverId}`, { approvalStatus: "APPROVED" }, adminToken);
+  await reqJson(env, "PATCH", "/v1/driver/availability", { status: "AVAILABLE" }, driverToken);
+  await reqJson(env, "POST", "/v1/driver/location", { lat: 30.065, lng: 31.225 }, driverToken);
+  assert.equal((await reqJson(env, "GET", "/v1/drivers/nearby?lat=30.06&lng=31.22", undefined, customerToken)).status, 403);
+  const nearby = await reqJson(env, "GET", "/v1/drivers/nearby?lat=30.06&lng=31.22&radiusKm=10", undefined, merchantToken);
+  assert.equal(nearby.status, 200);
+  assert.equal(nearby.data.drivers.length, 1);
+  assert.ok(nearby.data.drivers[0].distance_km > 0 && nearby.data.drivers[0].distance_km < 2);
+  assert.equal("payout_account" in nearby.data.drivers[0], false);
+  assert.equal("email" in nearby.data.drivers[0], false);
+
+  // Order detail RBAC + notification read
+  const ord = await reqJson(env, "POST", "/v1/orders", { storeId: st.data.id, items: [{ productId: prod.data.id, qty: 1 }], deliveryAddress: "الزمالك 5" }, customerToken);
+  const orderId = ord.data.order.id;
+  assert.equal((await reqJson(env, "GET", `/v1/orders/${orderId}`, undefined, driverToken)).status, 403);
+  assert.equal((await reqJson(env, "GET", `/v1/orders/${orderId}`, undefined, customerToken)).status, 200);
+  assert.equal((await reqJson(env, "GET", `/v1/orders/${orderId}`, undefined, merchantToken)).status, 200);
+
+  const notifs = await reqJson(env, "GET", "/v1/notifications", undefined, merchantToken);
+  assert.ok(notifs.data.notifications.length >= 1);
+  const nId = notifs.data.notifications[0].id;
+  assert.equal((await reqJson(env, "PATCH", `/v1/notifications/${nId}/read`, {}, merchantToken)).status, 200);
+  const notifsAfter = await reqJson(env, "GET", "/v1/notifications", undefined, merchantToken);
+  assert.equal(notifsAfter.data.notifications[0].read_flag, 1);
+});
+

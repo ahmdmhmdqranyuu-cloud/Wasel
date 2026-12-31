@@ -96,6 +96,7 @@ fun CustomerHomeTab(
     onAddToCart: (StoreDto, com.aistudio.wasel.core.model.ProductDto) -> Unit,
     onChangeCartQty: (String, Int) -> Unit = { _, _ -> },
     onOpenCart: () -> Unit = {},
+    onTrackActiveOrder: (String) -> Unit = {},
 ) {
     val activeStore = state.activeStore
     if (activeStore != null) {
@@ -322,6 +323,41 @@ fun CustomerHomeTab(
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.9f),
                         )
+                    }
+                }
+            }
+        }
+        val activeOrder = state.orders.firstOrNull { it.status !in setOf("DELIVERED", "CANCELLED") }
+        if (activeOrder != null) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onTrackActiveOrder(activeOrder.id) }
+                        .testTag("home_active_order_banner"),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "طلبك النشط من ${activeOrder.storeName}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "${GeoUtils.statusLabelAr(activeOrder.status)} • اضغط للتتبع الحي",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        StatusPill(activeOrder.status)
                     }
                 }
             }
@@ -913,6 +949,7 @@ fun CustomerAccountTab(
     state: CustomerUiState,
     onRefresh: () -> Unit,
     onLogout: () -> Unit,
+    onMarkNotificationRead: (String) -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier
@@ -955,7 +992,15 @@ fun CustomerAccountTab(
             }
         } else {
             items(state.notifications, key = { it.id }) { ntf ->
-                Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { if (!ntf.isRead) onMarkNotificationRead(ntf.id) },
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (ntf.isRead) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    ),
+                    border = BorderStroke(1.dp, if (ntf.isRead) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(ntf.title, style = MaterialTheme.typography.labelLarge)
                         Text(ntf.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

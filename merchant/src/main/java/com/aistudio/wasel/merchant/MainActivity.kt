@@ -4,25 +4,33 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.rounded.Assessment
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,12 +38,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.aistudio.wasel.core.ui.components.ErrorBanner
+import androidx.compose.ui.unit.dp
+import com.aistudio.wasel.core.ui.components.BackendStatusChip
+import com.aistudio.wasel.core.ui.components.BrandNavItem
 import com.aistudio.wasel.core.ui.components.RoleAuthScreen
+import com.aistudio.wasel.core.ui.components.WaselGradientHeaderBar
+import com.aistudio.wasel.core.ui.components.WaselPillBottomBar
 import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 import com.aistudio.wasel.core.ui.theme.WaselCoreTheme
 
@@ -59,7 +70,7 @@ class MainActivity : ComponentActivity() {
 private fun MerchantAppRoot(vm: MerchantViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(0) } // 0 Home, 1 Products, 2 Orders, 3 Reports, 4 Account
 
     LaunchedEffect(state.infoMessage) {
         state.infoMessage?.let {
@@ -88,78 +99,84 @@ private fun MerchantAppRoot(vm: MerchantViewModel = viewModel()) {
         return
     }
 
+    val pendingOrdersCount = state.orders.count { it.status == "PENDING" }
+    val navItems = listOf(
+        BrandNavItem("الرئيسية", Icons.Outlined.Home, Icons.Rounded.Home, testTag = "merchant_tab_home"),
+        BrandNavItem("المنتجات", Icons.Outlined.Inventory2, Icons.Rounded.Inventory2, testTag = "merchant_tab_store"),
+        BrandNavItem("الطلبات", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong, badgeCount = pendingOrdersCount, testTag = "merchant_tab_orders"),
+        BrandNavItem("التقارير", Icons.Outlined.Assessment, Icons.Rounded.Assessment, testTag = "merchant_tab_reports"),
+        BrandNavItem("حسابي", Icons.Outlined.PersonOutline, Icons.Rounded.Person, testTag = "merchant_tab_account"),
+    )
+
     Scaffold(
+        containerColor = WaselBrandColors.Background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        when (tab) {
-                            0 -> "الطلبات الواردة"
-                            1 -> "متجري ومنتجاتي"
-                            else -> "التقارير والأرباح"
-                        },
-                    )
-                },
-                actions = {
-                    IconButton(
-                        onClick = vm::refreshAll,
-                        modifier = Modifier.testTag("merchant_refresh_button"),
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "تحديث")
-                    }
-                },
-            )
+            if (tab != 0) {
+                WaselGradientHeaderBar(
+                    title = when (tab) {
+                        1 -> "متجري ومنتجاتي"
+                        2 -> "الطلبات الواردة"
+                        3 -> "التقارير والأرباح"
+                        else -> "حسابي"
+                    },
+                    icon = when (tab) {
+                        1 -> Icons.Rounded.Inventory2
+                        2 -> Icons.AutoMirrored.Rounded.ReceiptLong
+                        3 -> Icons.Rounded.Assessment
+                        else -> Icons.Rounded.Person
+                    },
+                    applyStatusBarsPadding = true,
+                    trailingContent = {
+                        BackendStatusChip(state = state.connectionState)
+                    },
+                )
+            }
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    icon = { Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = "الطلبات") },
-                    label = { Text("الطلبات") },
-                    modifier = Modifier.testTag("merchant_tab_orders"),
-                )
-                NavigationBarItem(
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                    icon = { Icon(Icons.Rounded.Storefront, contentDescription = "المتجر") },
-                    label = { Text("المتجر") },
-                    modifier = Modifier.testTag("merchant_tab_store"),
-                )
-                NavigationBarItem(
-                    selected = tab == 2,
-                    onClick = { tab = 2 },
-                    icon = { Icon(Icons.Rounded.Assessment, contentDescription = "التقارير") },
-                    label = { Text("التقارير") },
-                    modifier = Modifier.testTag("merchant_tab_reports"),
-                )
-            }
+            WaselPillBottomBar(
+                items = navItems,
+                selectedIndex = tab,
+                onSelect = { tab = it },
+            )
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-        ) {
-            state.errorMessage?.let { msg ->
-                ErrorBanner(
-                    message = msg,
-                    onDismiss = vm::clearMessages,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(
+                    bottom = padding.calculateBottomPadding(),
+                    top = if (tab != 0) padding.calculateTopPadding() else 0.dp,
                 )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                when (tab) {
-                    0 -> MerchantOrdersTab(
+                .background(WaselBrandColors.Background),
+        ) {
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                label = "merchantTab",
+            ) { current ->
+                when (current) {
+                    0 -> MerchantHomeDashboard(
+                        state = state,
+                        onRefresh = vm::refreshAll,
+                        onOpenOrders = { tab = 2 },
+                        onOpenProducts = { tab = 1 },
+                        onOpenReports = { tab = 3 },
+                        onToggleProductAvailable = { productId, _ ->
+                            state.products.firstOrNull { it.id == productId }?.let(vm::toggleProductAvailability)
+                        },
+                        onDismissError = vm::clearMessages,
+                    )
+                    1 -> MerchantStoreAndProductsTab(state = state, vm = vm)
+                    2 -> MerchantOrdersTab(
                         orders = state.orders,
                         onAccept = vm::acceptOrder,
                         onReject = vm::rejectOrder,
                         onPrepare = vm::prepareOrder,
                         onReady = vm::markOrderReady,
                     )
-                    1 -> MerchantStoreAndProductsTab(state = state, vm = vm)
-                    else -> MerchantReportsTab(state = state, onLogout = vm::logout)
+                    3 -> MerchantReportsTab(state = state, onLogout = vm::logout)
+                    else -> MerchantAccountTab(state = state, onLogout = vm::logout)
                 }
             }
         }

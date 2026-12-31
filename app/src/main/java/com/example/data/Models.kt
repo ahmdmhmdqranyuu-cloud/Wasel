@@ -395,26 +395,7 @@ data class DefaultCategorySeed(
     val iconKey: String,
 )
 
-val DEFAULT_CATEGORIES: List<DefaultCategorySeed> = listOf(
-    DefaultCategorySeed("restaurants", "المطاعم", "Restaurants", "restaurant"),
-    DefaultCategorySeed("fast_food", "الوجبات السريعة", "Fast Food", "fastfood"),
-    DefaultCategorySeed("sweets_bakery", "الحلويات والمخابز", "Sweets & Bakery", "bakery"),
-    DefaultCategorySeed("supermarket", "السوبر ماركت", "Supermarket", "supermarket"),
-    DefaultCategorySeed("grocery", "البقالة", "Grocery", "grocery"),
-    DefaultCategorySeed("fruits_veg", "الخضروات والفاكهة", "Fruits & Veg", "eco"),
-    DefaultCategorySeed("meat_poultry", "اللحوم والدواجن", "Meat & Poultry", "meat"),
-    DefaultCategorySeed("seafood", "الأسماك", "Seafood", "fish"),
-    DefaultCategorySeed("drinks", "المشروبات", "Drinks", "drink"),
-    DefaultCategorySeed("pharmacy", "الصيدليات", "Pharmacies", "pharmacy"),
-    DefaultCategorySeed("cosmetics", "مستحضرات التجميل", "Cosmetics", "beauty"),
-    DefaultCategorySeed("perfumes", "العطور", "Perfumes", "perfume"),
-    DefaultCategorySeed("clothing", "الملابس", "Clothing", "clothing"),
-    DefaultCategorySeed("shoes", "الأحذية", "Shoes", "shoes"),
-    DefaultCategorySeed("accessories", "الإكسسوارات", "Accessories", "watch"),
-    DefaultCategorySeed("phones", "الهواتف", "Phones", "phone"),
-    DefaultCategorySeed("electronics", "الإلكترونيات", "Electronics", "electronics"),
-    DefaultCategorySeed("appliances", "الأجهزة المنزلية", "Home Appliances", "appliance"),
-    DefaultCategorySeed("cleaning", "المنظفات", "Cleaning", "cleaning"),
-    DefaultCategorySeed("spices", "العطارة", "Spices & Herbs", "spice"),
-    DefaultCategorySeed("general", "متاجر متنوعة", "General Stores", "store"),
-)
+val DEFAULT_CATEGORIES: List<DefaultCategorySeed> =
+    com.aistudio.wasel.core.ui.components.WASEL_COMMERCIAL_CATEGORIES.map {
+        DefaultCategorySeed(it.slug, it.nameAr, it.nameEn, it.iconKey)
+    }

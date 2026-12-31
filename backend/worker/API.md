@@ -9,9 +9,12 @@
 |---|---|---|---|
 | `POST` | `/v1/auth/register` | Public | Register `CUSTOMER`, `MERCHANT`, or `DRIVER` (`ADMIN` blocked). Returns `{ token, user }`. |
 | `POST` | `/v1/auth/login` | Public | Verify email + password (PBKDF2-SHA256) and issue signed HS256 JWT (7d TTL). |
+| `GET` / `PATCH` | `/v1/auth/me` | Any Auth | Fetch current profile or safely update own `name` / `phone`. |
+| `POST` | `/v1/auth/refresh` | Any Auth | Re-issue a signed 7d JWT using effective database role. |
 | `POST` | `/v1/auth/bootstrap-admin` | Secret | One-time Admin creation requiring `ADMIN_BOOTSTRAP_SECRET` Worker secret. |
 | `POST` | `/v1/devices/register` | Any Auth | Register Android FCM token for role-routed push alerts. |
 | `GET` | `/v1/notifications` | Any Auth | Fetch latest 50 notifications for current user. |
+| `PATCH` | `/v1/notifications/:id/read` | Any Auth | Mark one of the current user's notifications as read. |
 
 ## 2. Public Catalog
 | Method | Endpoint | Description |
@@ -20,13 +23,16 @@
 | `GET` | `/v1/zones` | Active delivery zones & fees. |
 | `GET` | `/v1/settings` | Global branding, default commission %, delivery fee, driver payout & support contacts. |
 | `GET` | `/v1/stores?categoryId=&q=` | Approved stores filtered by category/search. |
+| `GET` | `/v1/stores/:id` | Single approved store detail including `product_count`. |
 | `GET` | `/v1/stores/:id/products` | Available products for a store. |
+| `GET` | `/v1/drivers/nearby?lat=&lng=&radiusKm=` | Approved `AVAILABLE` drivers sorted by distance & ETA (`MERCHANT`/`ADMIN` only, safe projection). |
 
 ## 3. Customer App (`CUSTOMER`)
 | Method | Endpoint | Description |
 |---|---|---|
 | `POST` | `/v1/orders` | Create order (server recomputes prices, coupons, delivery fee, commission & net). |
 | `GET` | `/v1/orders/my` | List customer's orders. |
+| `GET` | `/v1/orders/:id` | Order detail for authorized customer, store owner, assigned driver, or admin. |
 | `GET` | `/v1/orders/:id/tracking` | Live order status, driver GPS & status history. |
 | `POST` | `/v1/orders/:id/cancel` | Cancel order while `PENDING`. |
 | `POST` | `/v1/orders/:id/review` | Submit 1-5 rating for `DELIVERED` order (`STORE` or `DRIVER`). |

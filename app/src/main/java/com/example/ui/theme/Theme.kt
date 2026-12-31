@@ -26,11 +26,11 @@ fun WaselTheme(
     primaryHex: String? = null,
     secondaryHex: String? = null,
     isRtl: Boolean = true,
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val primary = parseHexColor(primaryHex, WaselCoral)
-    val secondary = parseHexColor(secondaryHex, WaselEmerald)
+    val secondary = parseHexColor(secondaryHex, WaselTeal)
 
     val colorScheme = if (darkTheme) {
         darkColorScheme(
@@ -56,12 +56,12 @@ fun WaselTheme(
         lightColorScheme(
             primary = primary,
             onPrimary = Color.White,
-            primaryContainer = primary.copy(alpha = 0.12f),
-            onPrimaryContainer = Color(0xFF7D240B),
+            primaryContainer = WaselCoralSoft,
+            onPrimaryContainer = primary,
             secondary = secondary,
             onSecondary = Color.White,
-            secondaryContainer = secondary.copy(alpha = 0.12f),
-            onSecondaryContainer = Color(0xFF065F4A),
+            secondaryContainer = WaselTealSoft,
+            onSecondaryContainer = secondary,
             background = WarmBackground,
             onBackground = EspressoInk,
             surface = WarmSurface,

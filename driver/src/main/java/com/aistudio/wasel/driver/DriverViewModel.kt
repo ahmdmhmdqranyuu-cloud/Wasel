@@ -16,6 +16,7 @@ import com.aistudio.wasel.core.model.UserDto
 import com.aistudio.wasel.core.network.ApiNotConfiguredException
 import com.aistudio.wasel.core.network.WaselApiClient
 import com.aistudio.wasel.core.storage.TokenStore
+import com.aistudio.wasel.core.ui.components.BackendConnectionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,9 @@ import kotlinx.coroutines.launch
 
 data class DriverUiState(
     val isConfigured: Boolean = WaselApiClient.isConfigured(BuildConfig.API_BASE_URL),
+    val connectionState: BackendConnectionState = if (WaselApiClient.isConfigured(BuildConfig.API_BASE_URL)) {
+        BackendConnectionState.CHECKING
+    } else BackendConnectionState.NOT_CONFIGURED,
     val sessionReady: Boolean = false,
     val user: UserDto? = null,
     val profile: DriverProfileDto? = null,
@@ -130,16 +134,20 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
             runCatching {
                 val service = requireApi()
+                service.health()
+                val me = runCatching { service.getMe().user }.getOrNull()
                 val profile = service.getDriverProfile().driver
                 val avail = service.getAvailableDriverOrders().orders
                 val assigned = service.getAssignedDriverOrders().orders
                 val earn = service.getDriverEarnings()
-                listOf(profile, avail, assigned, earn)
+                listOf(profile, avail, assigned, earn, me)
             }.onSuccess { data ->
                 @Suppress("UNCHECKED_CAST")
                 _state.update {
                     it.copy(
                         isLoading = false,
+                        connectionState = BackendConnectionState.CONFIGURED_ONLINE,
+                        user = (data[4] as UserDto?) ?: it.user,
                         profile = data[0] as DriverProfileDto?,
                         availableOrders = data[1] as List<OrderDto>,
                         assignedOrders = data[2] as List<OrderDto>,
@@ -147,7 +155,13 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }.onFailure { err ->
-                _state.update { it.copy(isLoading = false, errorMessage = WaselApiClient.extractErrorMessage(err)) }
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        connectionState = if (it.isConfigured) BackendConnectionState.OFFLINE else BackendConnectionState.NOT_CONFIGURED,
+                        errorMessage = WaselApiClient.extractErrorMessage(err),
+                    )
+                }
             }
         }
     }

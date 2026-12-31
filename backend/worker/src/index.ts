@@ -107,6 +107,19 @@ export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  if (!Number.isFinite(lat1) || !Number.isFinite(lng1) || !Number.isFinite(lat2) || !Number.isFinite(lng2)) return 0;
+  if (lat1 === 0 && lng1 === 0) return 0;
+  if (lat2 === 0 && lng2 === 0) return 0;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return round2(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
 export function calculateOrderTotals(params: {
   subtotal: number;
   discountPercent: number;
@@ -322,6 +335,54 @@ export default {
         return json({ token, user: { id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role } }, 200, cors);
       }
 
+      if (path === "/v1/auth/me" && method === "GET") {
+        const auth = await requireAuth(req, env);
+        if ("error" in auth) return auth.error;
+        const user = await env.DB.prepare(
+          "SELECT id, name, email, phone, role, created_at FROM users WHERE id = ?",
+        )
+          .bind(auth.user.sub)
+          .first<{ id: string; name: string; email: string; phone: string; role: Role; created_at: number }>();
+        if (!user) return json({ error: "Account not found" }, 404, cors);
+        return json({ user }, 200, cors);
+      }
+
+      if (path === "/v1/auth/me" && method === "PATCH") {
+        const auth = await requireAuth(req, env);
+        if ("error" in auth) return auth.error;
+        const body = await readJson<{ name?: string; phone?: string }>(req);
+        if (!body) return json({ error: "Invalid JSON body" }, 400, cors);
+        const nextName = body.name !== undefined ? body.name.trim() : null;
+        const nextPhone = body.phone !== undefined ? body.phone.trim().slice(0, 40) : null;
+        if (nextName !== null && nextName.length < 2) {
+          return json({ error: "Name must be at least 2 characters" }, 400, cors);
+        }
+        await env.DB.prepare(
+          "UPDATE users SET name = COALESCE(?, name), phone = COALESCE(?, phone), updated_at = ? WHERE id = ?",
+        )
+          .bind(nextName, nextPhone, Date.now(), auth.user.sub)
+          .run();
+        const updated = await env.DB.prepare(
+          "SELECT id, name, email, phone, role, created_at FROM users WHERE id = ?",
+        )
+          .bind(auth.user.sub)
+          .first();
+        return json({ user: updated }, 200, cors);
+      }
+
+      if (path === "/v1/auth/refresh" && method === "POST") {
+        const auth = await requireAuth(req, env);
+        if ("error" in auth) return auth.error;
+        const user = await env.DB.prepare(
+          "SELECT id, name, email, phone, role FROM users WHERE id = ?",
+        )
+          .bind(auth.user.sub)
+          .first<{ id: string; name: string; email: string; phone: string; role: Role }>();
+        if (!user) return json({ error: "Account not found" }, 404, cors);
+        const token = await signJwt({ sub: user.id, role: user.role, email: user.email, name: user.name }, env.JWT_SECRET!);
+        return json({ token, user }, 200, cors);
+      }
+
       // One-time protected admin bootstrap
       if (path === "/v1/auth/bootstrap-admin" && method === "POST") {
         if (!env.JWT_SECRET || !env.ADMIN_BOOTSTRAP_SECRET) {
@@ -393,6 +454,18 @@ export default {
         return json({ stores: res.results || [] }, 200, cors);
       }
 
+      const storeDetailMatch = path.match(/^\/v1\/stores\/([^/]+)$/);
+      if (storeDetailMatch && method === "GET") {
+        const storeId = decodeURIComponent(storeDetailMatch[1]);
+        const store = await env.DB.prepare(
+          "SELECT s.*, (SELECT COUNT(*) FROM products p WHERE p.store_id = s.id AND p.available = 1) as product_count FROM stores s WHERE s.id = ? AND s.status = 'APPROVED'",
+        )
+          .bind(storeId)
+          .first();
+        if (!store) return json({ error: "Store not found" }, 404, cors);
+        return json({ store }, 200, cors);
+      }
+
       const storeProductsMatch = path.match(/^\/v1\/stores\/([^/]+)\/products$/);
       if (storeProductsMatch && method === "GET") {
         const storeId = decodeURIComponent(storeProductsMatch[1]);
@@ -400,6 +473,32 @@ export default {
           .bind(storeId)
           .all();
         return json({ products: res.results || [] }, 200, cors);
+      }
+
+      // Nearby available approved drivers for dispatch routing (safe projection, no payout/email leak)
+      if (path === "/v1/drivers/nearby" && method === "GET") {
+        const auth = await requireAuth(req, env, ["MERCHANT", "ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const latParam = Number(url.searchParams.get("lat") || 0);
+        const lngParam = Number(url.searchParams.get("lng") || 0);
+        const maxRadius = Math.max(1, Math.min(200, Number(url.searchParams.get("radiusKm") || 25)));
+        const hasOrigin = Number.isFinite(latParam) && Number.isFinite(lngParam) && latParam !== 0 && lngParam !== 0;
+        const rows = await env.DB.prepare(
+          `SELECT d.user_id, u.name, d.vehicle_type, d.vehicle_plate, d.zone_id, d.availability_status,
+                  d.last_lat, d.last_lng, d.completed_deliveries, d.updated_at
+           FROM drivers d JOIN users u ON u.id = d.user_id
+           WHERE d.approval_status = 'APPROVED' AND d.availability_status = 'AVAILABLE' AND u.suspended = 0
+           LIMIT 50`,
+        ).all<any>();
+        const drivers = (rows.results || [])
+          .map((d) => {
+            const distKm = hasOrigin ? haversineKm(latParam, lngParam, Number(d.last_lat || 0), Number(d.last_lng || 0)) : 0;
+            const etaMin = distKm > 0 ? Math.max(2, Math.min(120, Math.round((distKm / 28) * 60))) : 0;
+            return { ...d, distance_km: distKm, eta_minutes: etaMin };
+          })
+          .filter((d) => !hasOrigin || d.distance_km === 0 || d.distance_km <= maxRadius)
+          .sort((a, b) => a.distance_km - b.distance_km);
+        return json({ drivers }, 200, cors);
       }
 
       // === DEVICE TOKENS & NOTIFICATIONS ===
@@ -423,6 +522,18 @@ export default {
           .bind(auth.user.sub)
           .all();
         return json({ notifications: res.results || [] }, 200, cors);
+      }
+
+      const notifReadMatch = path.match(/^\/v1\/notifications\/([^/]+)\/read$/);
+      if (notifReadMatch && method === "PATCH") {
+        const auth = await requireAuth(req, env);
+        if ("error" in auth) return auth.error;
+        const notifId = decodeURIComponent(notifReadMatch[1]);
+        const res = await env.DB.prepare("UPDATE notifications SET read_flag = 1 WHERE id = ? AND recipient_id = ?")
+          .bind(notifId, auth.user.sub)
+          .run();
+        if (!res.meta.changes) return json({ error: "Notification not found" }, 404, cors);
+        return json({ ok: true }, 200, cors);
       }
 
       // === IMAGE UPLOAD RELAY (zero bot token in Android) ===
@@ -604,6 +715,22 @@ export default {
           .bind(auth.user.sub)
           .all();
         return json({ orders: res.results || [] }, 200, cors);
+      }
+
+      const orderDetailMatch = path.match(/^\/v1\/orders\/([^/]+)$/);
+      if (orderDetailMatch && method === "GET") {
+        const auth = await requireAuth(req, env);
+        if ("error" in auth) return auth.error;
+        const orderId = decodeURIComponent(orderDetailMatch[1]);
+        const order = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(orderId).first<any>();
+        if (!order) return json({ error: "Order not found" }, 404, cors);
+        const allowed =
+          auth.user.role === "ADMIN" ||
+          order.customer_id === auth.user.sub ||
+          order.store_owner_id === auth.user.sub ||
+          order.driver_id === auth.user.sub;
+        if (!allowed) return json({ error: "Forbidden" }, 403, cors);
+        return json({ order }, 200, cors);
       }
 
       const trackingMatch = path.match(/^\/v1\/orders\/([^/]+)\/tracking$/);

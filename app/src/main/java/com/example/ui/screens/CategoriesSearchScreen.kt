@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -30,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,20 +42,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aistudio.wasel.core.ui.components.GlossyOrangeCategoryCard
+import com.aistudio.wasel.core.ui.components.WASEL_COMMERCIAL_CATEGORIES
+import com.aistudio.wasel.core.ui.components.WaselSectionTitle
+import com.aistudio.wasel.core.ui.components.waselCategoryIconFor
+import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 import com.example.R
 import com.example.data.AccountingEngine
 import com.example.data.Category
-import com.example.data.DEFAULT_CATEGORIES
 import com.example.data.Product
 import com.example.data.Store
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RemoteImageOrFallback
-import com.example.ui.components.categoryIconForKey
 import com.example.ui.strings.LocalAppStrings
 
 @Composable
@@ -64,79 +68,71 @@ fun CategoriesScreen(
 ) {
     if (onBack != null) BackHandler(onBack = onBack)
     val s = LocalAppStrings.current
-    val itemsList = categories.filter { it.active }.ifEmpty {
-        DEFAULT_CATEGORIES.mapIndexed { idx, seed ->
-            Category(id = seed.slug, nameAr = seed.nameAr, nameEn = seed.nameEn, iconKey = seed.iconKey, sortOrder = idx.toLong())
+
+    // Combine server categories with the full 33 commercial catalog categories
+    val itemsList = remember(categories) {
+        val active = categories.filter { it.active }
+        if (active.size >= WASEL_COMMERCIAL_CATEGORIES.size) {
+            active
+        } else {
+            val existingIds = active.map { it.id }.toSet()
+            val merged = active.toMutableList()
+            WASEL_COMMERCIAL_CATEGORIES.forEachIndexed { idx, seed ->
+                if (seed.slug !in existingIds) {
+                    merged.add(
+                        Category(
+                            id = seed.slug,
+                            nameAr = seed.nameAr,
+                            nameEn = seed.nameEn,
+                            iconKey = seed.iconKey,
+                            sortOrder = (active.size + idx).toLong(),
+                        ),
+                    )
+                }
+            }
+            merged
         }
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(WaselBrandColors.Background),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (onBack != null) {
+        if (onBack != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
                 }
             }
-            Text(
-                text = s.allCategories,
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
         }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 110.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            columns = GridCells.Fixed(3),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                WaselSectionTitle(
+                    title = if (s.isRtl) "الأقسام التجارية" else "Commercial Categories",
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+                )
+            }
             items(itemsList, key = { it.id }) { cat ->
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 1.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(112.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { onSelectCategory(cat.id) }
-                        .testTag("category_tile_${cat.id}"),
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = categoryIconForKey(cat.iconKey),
-                                contentDescription = cat.nameAr,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = if (s.isRtl) cat.nameAr else cat.nameEn.ifBlank { cat.nameAr },
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                val label = if (s.isRtl) cat.nameAr else cat.nameEn.ifBlank { cat.nameAr }
+                GlossyOrangeCategoryCard(
+                    label = label,
+                    icon = waselCategoryIconFor(cat.iconKey + " " + cat.nameAr + " " + cat.id),
+                    selected = false,
+                    onClick = { onSelectCategory(cat.id) },
+                    modifier = Modifier.testTag("category_tile_${cat.id}"),
+                )
             }
         }
     }
@@ -180,25 +176,36 @@ fun SearchScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(WaselBrandColors.Background)
+            .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             placeholder = { Text(s.searchHint) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = WaselBrandColors.BrandOrange) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                        Icon(Icons.Rounded.Close, contentDescription = "مسح")
                     }
                 }
             },
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(999.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White,
+                focusedBorderColor = WaselBrandColors.BrandOrange,
+                unfocusedBorderColor = WaselBrandColors.Border,
+            ),
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("search_input"),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("search_input"),
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -213,11 +220,14 @@ fun SearchScreen(
                 label = { Text(if (s.isRtl) "المنتجات (${filteredProducts.size})" else "Products (${filteredProducts.size})") },
             )
             if (!initialCategoryFilter.isNullOrBlank()) {
+                val filterLabel = remember(initialCategoryFilter) {
+                    WASEL_COMMERCIAL_CATEGORIES.firstOrNull { it.slug == initialCategoryFilter }?.nameAr ?: initialCategoryFilter
+                }
                 FilterChip(
                     selected = true,
                     onClick = onClearCategoryFilter,
-                    label = { Text(initialCategoryFilter) },
-                    trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp)) },
+                    label = { Text(filterLabel) },
+                    trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "إزالة", modifier = Modifier.size(16.dp)) },
                 )
             }
         }
@@ -260,8 +270,8 @@ fun SearchScreen(
                         val store = stores.firstOrNull { it.id == product.storeId }
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 1.dp,
+                            color = Color.White,
+                            shadowElevation = 1.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
@@ -276,7 +286,9 @@ fun SearchScreen(
                                     url = product.imageUrls.firstOrNull().orEmpty(),
                                     fallbackResId = R.drawable.img_hero_market,
                                     contentDescription = product.nameAr,
-                                    modifier = Modifier.size(68.dp).clip(RoundedCornerShape(12.dp)),
+                                    modifier = Modifier
+                                        .size(68.dp)
+                                        .clip(RoundedCornerShape(12.dp)),
                                 )
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
@@ -287,12 +299,13 @@ fun SearchScreen(
                                     Text(
                                         store?.nameAr.orEmpty(),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = WaselBrandColors.Muted,
                                     )
                                     Text(
                                         AccountingEngine.formatMoney(product.price, s.isRtl),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = WaselBrandColors.BrandOrange,
+                                        fontWeight = FontWeight.Bold,
                                     )
                                 }
                             }

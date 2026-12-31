@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -150,37 +151,100 @@ fun DriverDashboardScreen(
         }
 
         val isApproved = driver.approvalStatus == ApprovalStatus.APPROVED.name
-        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(driver.name, style = MaterialTheme.typography.titleMedium)
-                    StatusPill(
-                        text = "${driver.approvalStatus} · ${driver.availabilityStatus}",
-                        containerColor = if (isApproved) WaselEmerald.copy(alpha = 0.14f) else WaselAmber.copy(alpha = 0.2f),
-                        contentColor = if (isApproved) WaselEmerald else Color(0xFF92400E),
-                    )
-                }
-                if (isApproved) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
-                            colors = ButtonDefaults.buttonColors(containerColor = WaselEmerald),
-                            modifier = Modifier.weight(1f).height(48.dp),
-                        ) {
-                            Icon(Icons.Rounded.MyLocation, contentDescription = null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("بدء العمل")
+        val isOnline = driver.availabilityStatus == DriverAvailability.AVAILABLE.name
+        var hideEarnings by remember { mutableStateOf(false) }
+
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            shadowElevation = 3.dp,
+            color = Color.Transparent,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(),
+        ) {
+            Column {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                colors = listOf(
+                                    com.aistudio.wasel.core.ui.theme.WaselBrandColors.BrandOrangeDeep,
+                                    com.aistudio.wasel.core.ui.theme.WaselBrandColors.BrandOrange,
+                                    com.aistudio.wasel.core.ui.theme.WaselBrandColors.BrandOrangeBright,
+                                ),
+                            ),
+                        )
+                        .padding(16.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("أرباح اليوم • ${driver.name}", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.90f))
+                            Text(
+                                text = if (hideEarnings) "••••••" else AccountingEngine.formatMoney(driver.totalEarnings, s.isRtl),
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            Text(
+                                text = "${driver.completedDeliveries} توصيلة مكتملة • ${if (isApproved) "معتمد" else driver.approvalStatus}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.92f),
+                            )
                         }
-                        OutlinedButton(
-                            onClick = { onSetAvailability(DriverAvailability.OFFLINE, null, null) },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                        ) { Text("إيقاف العمل") }
+                        Surface(
+                            onClick = { hideEarnings = !hideEarnings },
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.White.copy(alpha = 0.22f),
+                            modifier = Modifier.height(48.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(if (hideEarnings) "إظهار" else "إخفاء", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                Surface(color = Color.White, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (isApproved) {
+                            Button(
+                                onClick = {
+                                    if (isOnline) {
+                                        onSetAvailability(DriverAvailability.OFFLINE, null, null)
+                                    } else {
+                                        locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isOnline) Color(0xFF4B5563) else com.aistudio.wasel.core.ui.theme.WaselBrandColors.BrandOrange,
+                                ),
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.height(48.dp),
+                            ) {
+                                Icon(Icons.Rounded.MyLocation, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isOnline) "إيقاف العمل (متاح الآن)" else "بدء العمل", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${availableOrders.size} طلبات متاحة", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = com.aistudio.wasel.core.ui.theme.WaselBrandColors.BrandOrange)
+                            Text("غير مسوّى: ${AccountingEngine.formatMoney(driver.unsettledBalance, s.isRtl)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF6F767E))
+                        }
                     }
                 }
             }
         }
 
-        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("متاحة (${availableOrders.size})") })
             FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("طلباتي (${assignedOrders.size})") })
             FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text("الأرباح") })
@@ -195,14 +259,27 @@ fun DriverDashboardScreen(
                     modifier = Modifier.padding(16.dp),
                 )
             } else {
-                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(availableOrders, key = { it.id }) { order ->
+                        val isFeatured = availableOrders.firstOrNull()?.id == order.id
                         val distKm = DispatchEngine.haversineKm(driver.lastLat, driver.lastLng, order.storeLat, order.storeLng)
-                        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color.White,
+                            shadowElevation = if (isFeatured) 3.dp else 1.5.dp,
+                            border = BorderStroke(
+                                width = if (isFeatured) 1.5.dp else 1.dp,
+                                color = if (isFeatured) com.aistudio.wasel.core.ui.theme.WaselBrandColors.BrandOrange else Color(0xFFECECEE),
+                            ),
+                        ) {
                             Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("#${order.id} · ${order.storeName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    StatusPill("متاح", WaselEmerald.copy(alpha = 0.14f), WaselEmerald)
+                                    Text("#${order.id} · ${order.storeName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+                                    StatusPill(
+                                        if (isFeatured) "أولوية" else "متاح",
+                                        com.aistudio.wasel.core.ui.theme.WaselBrandColors.BrandPeach,
+                                        com.aistudio.wasel.core.ui.theme.WaselBrandColors.BrandOrangeDeep,
+                                    )
                                 }
                                 Text(
                                     "التوصيل إلى: ${order.deliveryAddress.ifBlank { "العميل" }} (${order.customerName})",
@@ -229,8 +306,13 @@ fun DriverDashboardScreen(
                                         tab = 1
                                     },
                                     enabled = isApproved,
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = com.aistudio.wasel.core.ui.theme.WaselBrandColors.BrandOrange,
+                                        contentColor = Color.White,
+                                    ),
                                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("claim_order_${order.id}"),
-                                ) { Text("قبول التوصيل") }
+                                ) { Text("قبول التوصيل", fontWeight = FontWeight.Bold) }
                             }
                         }
                     }

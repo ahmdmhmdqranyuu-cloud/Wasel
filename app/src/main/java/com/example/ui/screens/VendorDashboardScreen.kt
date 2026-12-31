@@ -125,51 +125,126 @@ fun VendorDashboardScreen(
         val store = stores[safeIdx]
         val storeProducts = products.filter { it.storeId == store.id }
         val storeOrders = orders.filter { it.storeId == store.id }
+        val pendingCount = storeOrders.count { it.parsedStatus() == OrderStatus.PENDING }
+        val todaySales = storeOrders.filter { it.parsedStatus() != OrderStatus.CANCELLED }.sumOf { it.total }
+        val activeProductsCount = storeProducts.count { it.available }
 
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(18.dp),
+        // Reference-styled Merchant Store Header + Soft Peach Hero Banner + 3 KPI Cards
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(store.nameAr, style = MaterialTheme.typography.titleMedium)
-                        StatusPill(
-                            text = if (store.status == "APPROVED") "نشط ومعتمد" else store.status,
-                            containerColor = if (store.status == "APPROVED") WaselEmerald.copy(alpha = 0.14f) else WaselAmber.copy(alpha = 0.2f),
-                            contentColor = if (store.status == "APPROVED") WaselEmerald else Color(0xFF92400E),
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (store.openNow) s.openNow else s.closed, style = MaterialTheme.typography.labelMedium)
-                        Spacer(Modifier.width(6.dp))
-                        Switch(checked = store.openNow, onCheckedChange = { onToggleOpen(store.id, it) })
-                    }
-                }
-                if (stores.size > 1) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(stores.indices.toList()) { i ->
-                            FilterChip(
-                                selected = safeIdx == i,
-                                onClick = { selectedStoreIdx = i },
-                                label = { Text(stores[i].nameAr, maxLines = 1) },
+            Surface(
+                color = Color.White,
+                shape = RoundedCornerShape(18.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEEEEEE)),
+                shadowElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = store.nameAr,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
                             )
+                            StatusPill(
+                                text = if (store.status == "APPROVED") "متجر نشط ومعتمد" else store.status,
+                                containerColor = if (store.status == "APPROVED") WaselEmerald.copy(alpha = 0.14f) else WaselAmber.copy(alpha = 0.2f),
+                                contentColor = if (store.status == "APPROVED") WaselEmerald else Color(0xFF92400E),
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (store.openNow) s.openNow else s.closed,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (store.openNow) WaselEmerald else Color(0xFF6B7280),
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Switch(checked = store.openNow, onCheckedChange = { onToggleOpen(store.id, it) })
+                        }
+                    }
+                    if (stores.size > 1) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(stores.indices.toList()) { i ->
+                                FilterChip(
+                                    selected = safeIdx == i,
+                                    onClick = { selectedStoreIdx = i },
+                                    label = { Text(stores[i].nameAr, maxLines = 1) },
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("الطلبات (${storeOrders.size})") })
-            FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("المنتجات (${storeProducts.size})") })
-            FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text("التحليلات والتقارير") })
+            // 3 KPI Summary Strip matching the merchant mockup
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEEEEEE)),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("المبيعات", style = MaterialTheme.typography.labelSmall, color = Color(0xFF6F767E))
+                        Text(
+                            AccountingEngine.formatMoney(todaySales, s.isRtl),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = com.aistudio.wasel.core.ui.theme.WaselBrandColors.BrandOrange,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEEEEEE)),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("الطلبات", style = MaterialTheme.typography.labelSmall, color = Color(0xFF6F767E))
+                        Text(
+                            "${storeOrders.size}" + if (pendingCount > 0) " ($pendingCount جديد)" else "",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEEEEEE)),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("منتجات نشطة", style = MaterialTheme.typography.labelSmall, color = Color(0xFF6F767E))
+                        Text(
+                            "$activeProductsCount / ${storeProducts.size}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("الطلبات (${storeOrders.size})") })
+                FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("المنتجات (${storeProducts.size})") })
+                FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text("التحليلات والتقارير") })
+            }
         }
 
         when (tab) {

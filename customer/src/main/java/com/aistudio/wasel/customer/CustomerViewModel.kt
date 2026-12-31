@@ -20,6 +20,7 @@ import com.aistudio.wasel.core.network.ApiNotConfiguredException
 import com.aistudio.wasel.core.network.WaselApiClient
 import com.aistudio.wasel.core.firebase.FirestoreSyncRepository
 import com.aistudio.wasel.core.storage.TokenStore
+import com.aistudio.wasel.core.ui.components.BackendConnectionState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,9 @@ data class CartEntry(val product: ProductDto, val qty: Int)
 
 data class CustomerUiState(
     val isConfigured: Boolean = WaselApiClient.isConfigured(BuildConfig.API_BASE_URL),
+    val connectionState: BackendConnectionState = if (WaselApiClient.isConfigured(BuildConfig.API_BASE_URL)) {
+        BackendConnectionState.CHECKING
+    } else BackendConnectionState.NOT_CONFIGURED,
     val sessionReady: Boolean = false,
     val user: UserDto? = null,
     val isLoading: Boolean = false,
@@ -48,6 +52,8 @@ data class CustomerUiState(
     val cart: Map<String, CartEntry> = emptyMap(),
     val orders: List<OrderDto> = emptyList(),
     val tracking: OrderTrackingResponse? = null,
+    val isFirestoreLive: Boolean = false,
+    val lastTrackingUpdatedMs: Long = 0L,
     val notifications: List<NotificationDto> = emptyList(),
 )
 
@@ -128,6 +134,8 @@ class CustomerViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
             runCatching {
                 val service = requireApi()
+                service.health()
+                val me = runCatching { service.getMe().user }.getOrNull()
                 val cats = service.getCategories().categories
                 val st = service.getStores(
                     categoryId = _state.value.selectedCategoryId,
@@ -135,20 +143,39 @@ class CustomerViewModel(app: Application) : AndroidViewModel(app) {
                 ).stores
                 val orders = service.getMyOrders().orders
                 val notifs = service.getNotifications().notifications
-                Triple(cats, st, orders to notifs)
-            }.onSuccess { (cats, stores, pair) ->
+                Triple(me to cats, st, orders to notifs)
+            }.onSuccess { (meCats, stores, pair) ->
                 _state.update {
                     it.copy(
                         isLoading = false,
-                        categories = cats,
+                        connectionState = BackendConnectionState.CONFIGURED_ONLINE,
+                        user = meCats.first ?: it.user,
+                        categories = meCats.second,
                         stores = stores,
                         orders = pair.first,
                         notifications = pair.second,
                     )
                 }
             }.onFailure { err ->
-                _state.update { it.copy(isLoading = false, errorMessage = WaselApiClient.extractErrorMessage(err)) }
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        connectionState = if (it.isConfigured) BackendConnectionState.OFFLINE else BackendConnectionState.NOT_CONFIGURED,
+                        errorMessage = WaselApiClient.extractErrorMessage(err),
+                    )
+                }
             }
+        }
+    }
+
+    fun markNotificationRead(notificationId: String) {
+        viewModelScope.launch {
+            runCatching { requireApi().markNotificationRead(notificationId) }
+                .onSuccess {
+                    _state.update { cur ->
+                        cur.copy(notifications = cur.notifications.map { if (it.id == notificationId) it.copy(readFlag = 1) else it })
+                    }
+                }
         }
     }
 
@@ -267,16 +294,33 @@ class CustomerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { requireApi().getOrderTracking(orderId) }
                 .onSuccess { resp ->
-                    _state.update { it.copy(tracking = resp) }
+                    _state.update {
+                        it.copy(
+                            tracking = resp,
+                            lastTrackingUpdatedMs = System.currentTimeMillis(),
+                            connectionState = BackendConnectionState.CONFIGURED_ONLINE,
+                        )
+                    }
                     startFirestoreTrackingIfAvailable(orderId)
                 }
-                .onFailure { err -> _state.update { it.copy(errorMessage = WaselApiClient.extractErrorMessage(err)) } }
+                .onFailure { err ->
+                    _state.update {
+                        it.copy(
+                            connectionState = if (it.isConfigured) BackendConnectionState.OFFLINE else BackendConnectionState.NOT_CONFIGURED,
+                            errorMessage = WaselApiClient.extractErrorMessage(err),
+                        )
+                    }
+                }
         }
     }
 
     private fun startFirestoreTrackingIfAvailable(orderId: String) {
-        if (!firestoreSync.isAvailable()) return
+        if (!firestoreSync.isAvailable()) {
+            _state.update { it.copy(isFirestoreLive = false) }
+            return
+        }
         if (trackingJob?.isActive == true) return
+        _state.update { it.copy(isFirestoreLive = true) }
         trackingJob = viewModelScope.launch {
             firestoreSync.observeOrderTracking(orderId).collectLatest { snap ->
                 if (snap == null || snap.orderId != orderId) return@collectLatest
@@ -289,7 +333,10 @@ class CustomerViewModel(app: Application) : AndroidViewModel(app) {
                         driverLat = if (snap.driverLat != 0.0) snap.driverLat else existing.order.driverLat,
                         driverLng = if (snap.driverLng != 0.0) snap.driverLng else existing.order.driverLng,
                     )
-                    cur.copy(tracking = existing.copy(order = mergedOrder))
+                    cur.copy(
+                        tracking = existing.copy(order = mergedOrder),
+                        lastTrackingUpdatedMs = System.currentTimeMillis(),
+                    )
                 }
             }
         }
@@ -298,7 +345,7 @@ class CustomerViewModel(app: Application) : AndroidViewModel(app) {
     fun closeTracking() {
         trackingJob?.cancel()
         trackingJob = null
-        _state.update { it.copy(tracking = null) }
+        _state.update { it.copy(tracking = null, isFirestoreLive = false) }
     }
 
     override fun onCleared() {

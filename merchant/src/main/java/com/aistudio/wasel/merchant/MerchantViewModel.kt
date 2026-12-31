@@ -20,6 +20,7 @@ import com.aistudio.wasel.core.model.UserDto
 import com.aistudio.wasel.core.network.ApiNotConfiguredException
 import com.aistudio.wasel.core.network.WaselApiClient
 import com.aistudio.wasel.core.storage.TokenStore
+import com.aistudio.wasel.core.ui.components.BackendConnectionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 data class MerchantUiState(
     val isConfigured: Boolean = WaselApiClient.isConfigured(BuildConfig.API_BASE_URL),
+    val connectionState: BackendConnectionState = if (WaselApiClient.isConfigured(BuildConfig.API_BASE_URL)) {
+        BackendConnectionState.CHECKING
+    } else BackendConnectionState.NOT_CONFIGURED,
     val sessionReady: Boolean = false,
     val user: UserDto? = null,
     val isLoading: Boolean = false,
@@ -126,17 +130,21 @@ class MerchantViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
             runCatching {
                 val service = requireApi()
+                service.health()
+                val me = runCatching { service.getMe().user }.getOrNull()
                 val stores = service.getMerchantStores().stores
                 val activeStore = stores.firstOrNull { it.id == _state.value.selectedStore?.id } ?: stores.firstOrNull()
                 val products = if (activeStore != null) service.getMerchantProducts(activeStore.id).products else emptyList()
                 val orders = service.getMerchantOrders().orders
                 val report = service.getMerchantReports().report
-                listOf(stores, activeStore, products, orders, report)
+                listOf(stores, activeStore, products, orders, report, me)
             }.onSuccess { data ->
                 @Suppress("UNCHECKED_CAST")
                 _state.update {
                     it.copy(
                         isLoading = false,
+                        connectionState = BackendConnectionState.CONFIGURED_ONLINE,
+                        user = (data[5] as UserDto?) ?: it.user,
                         stores = data[0] as List<StoreDto>,
                         selectedStore = data[1] as StoreDto?,
                         products = data[2] as List<ProductDto>,
@@ -145,7 +153,13 @@ class MerchantViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }.onFailure { err ->
-                _state.update { it.copy(isLoading = false, errorMessage = WaselApiClient.extractErrorMessage(err)) }
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        connectionState = if (it.isConfigured) BackendConnectionState.OFFLINE else BackendConnectionState.NOT_CONFIGURED,
+                        errorMessage = WaselApiClient.extractErrorMessage(err),
+                    )
+                }
             }
         }
     }
