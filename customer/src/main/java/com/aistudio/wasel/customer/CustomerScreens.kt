@@ -17,10 +17,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,10 +32,16 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
@@ -73,15 +82,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.aistudio.wasel.core.model.OrderDto
 import com.aistudio.wasel.core.model.OrderTrackingResponse
+import com.aistudio.wasel.core.model.ProductDto
 import com.aistudio.wasel.core.model.StoreDto
 import com.aistudio.wasel.core.ui.components.EmptyStateCard
 import com.aistudio.wasel.core.ui.components.LiveTrackingMapCard
 import com.aistudio.wasel.core.ui.components.OrderTimeline
 import com.aistudio.wasel.core.ui.components.StatusPill
+import com.aistudio.wasel.core.ui.components.Wasel3DCard
+import com.aistudio.wasel.core.ui.components.Wasel3DIconBadge
+import com.aistudio.wasel.core.ui.components.Wasel3DStatTile
+import com.aistudio.wasel.core.ui.components.WaselWarmSurfaceBrush
+import com.aistudio.wasel.core.ui.components.wasel3DCard
+import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 import com.aistudio.wasel.core.analytics.SalesAnalyticsEngine
 import com.aistudio.wasel.core.util.GeoUtils
 import com.google.android.gms.location.LocationServices
@@ -493,6 +510,7 @@ fun CustomerCartTab(
     onChangeQty: (String, Int) -> Unit,
     onPlaceOrder: (String, String, String, String, Double, Double) -> Unit,
     onClearCart: () -> Unit = {},
+    onAddToCart: (StoreDto, ProductDto) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     var address by remember { mutableStateOf("") }
@@ -591,6 +609,102 @@ fun CustomerCartTab(
                         Text("${entry.qty}", style = MaterialTheme.typography.titleMedium)
                         IconButton(onClick = { onChangeQty(entry.product.id, 1) }) {
                             Icon(Icons.Rounded.Add, contentDescription = "زيادة الكمية")
+                        }
+                    }
+                }
+            }
+        }
+        val cartStore = state.cartStore
+        val upsellProducts = if (cartStore != null) {
+            state.storeProducts.filter {
+                it.isAvailable && it.storeId == cartStore.id && it.id !in state.cart.keys
+            }.take(8)
+        } else {
+            emptyList()
+        }
+        if (cartStore != null && upsellProducts.isNotEmpty()) {
+            item(key = "cart_upsell_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "قد يعجبك أيضاً من نفس المتجر",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(upsellProducts, key = { "upsell_${it.id}" }) { prod ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.width(156.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(78.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (prod.imageUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = prod.imageUrl,
+                                                contentDescription = prod.nameAr,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            Icon(
+                                                Icons.Rounded.ShoppingBag,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = prod.nameAr,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = GeoUtils.formatCurrency(prod.price),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    OutlinedButton(
+                                        onClick = { onAddToCart(cartStore, prod) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("cart_suggest_add_${prod.id}"),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Add,
+                                            contentDescription = "إضافة ${prod.nameAr}",
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(" أضف")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -951,34 +1065,218 @@ fun CustomerAccountTab(
     onLogout: () -> Unit,
     onMarkNotificationRead: (String) -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val favCount = remember(context) {
+        context.getSharedPreferences("wasel_customer_prefs", android.content.Context.MODE_PRIVATE)
+            .getStringSet("favorite_store_ids", emptySet())?.size ?: 0
+    }
+    val totalOrders = state.orders.size
+    val activeOrders = state.orders.count { it.status !in setOf("DELIVERED", "CANCELLED", "REJECTED") }
+    val completedOrders = state.orders.count { it.status == "DELIVERED" }
+    val totalSpent = state.orders
+        .filter { it.status !in setOf("CANCELLED", "REJECTED") }
+        .sumOf { it.total }
+    val avgOrder = if (totalOrders > 0) totalSpent / totalOrders else 0.0
+    val displayName = state.user?.name.orEmpty().ifBlank { "عميل واصل" }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .background(WaselWarmSurfaceBrush)
             .widthIn(max = 600.dp),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // 3D Customer Profile Header
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            Wasel3DCard(
+                shape = RoundedCornerShape(22.dp),
+                elevation = 8.dp,
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(state.user?.name.orEmpty(), style = MaterialTheme.typography.titleLarge)
-                    Text(state.user?.email.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                    Text(state.user?.phone.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .wasel3DCard(
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    elevation = 5.dp,
+                                    topColor = Color(0xFFFF962E),
+                                    bottomColor = WaselBrandColors.BrandOrangeDeep,
+                                    borderTop = Color.White.copy(alpha = 0.7f),
+                                    borderBottom = Color(0xFF9C3200),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = displayName.firstOrNull()?.toString() ?: "ع",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = Color(0xFFFFFBF4),
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = displayName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = WaselBrandColors.Ink,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (!state.user?.email.isNullOrBlank()) {
+                                Text(
+                                    state.user?.email.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = WaselBrandColors.Muted,
+                                )
+                            }
+                            if (!state.user?.phone.isNullOrBlank()) {
+                                Text(
+                                    state.user?.phone.orEmpty(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = WaselBrandColors.BrandOrangeDeep,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                        Surface(
+                            color = WaselBrandColors.BrandPeach,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, WaselBrandColors.BrandOrange.copy(alpha = 0.45f)),
+                        ) {
+                            Text(
+                                text = "حساب عميل",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WaselBrandColors.BrandOrangeDeep,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
+
+        // 3D Customer KPIs Grid
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Wasel3DStatTile(
+                    label = "إجمالي الطلبات",
+                    value = "$totalOrders",
+                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                    accentColor = WaselBrandColors.BrandOrange,
+                    subtitle = "$completedOrders مكتمل",
+                    modifier = Modifier.weight(1f),
+                )
+                Wasel3DStatTile(
+                    label = "طلبات نشطة",
+                    value = "$activeOrders",
+                    icon = Icons.Rounded.LocalShipping,
+                    accentColor = WaselBrandColors.Teal,
+                    subtitle = "قيد المتابعة",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Wasel3DStatTile(
+                    label = "إجمالي الإنفاق",
+                    value = GeoUtils.formatCurrency(totalSpent),
+                    icon = Icons.Rounded.Payments,
+                    accentColor = WaselBrandColors.Success,
+                    subtitle = if (totalOrders > 0) "متوسط ${GeoUtils.formatCurrency(avgOrder)}" else null,
+                    modifier = Modifier.weight(1f),
+                )
+                Wasel3DStatTile(
+                    label = "المتاجر المفضلة",
+                    value = "$favCount",
+                    icon = Icons.Rounded.Favorite,
+                    accentColor = WaselBrandColors.Danger,
+                    subtitle = "في قائمتك",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        // 3D Customer Membership & Preferences Card
+        item {
+            Wasel3DCard(shape = RoundedCornerShape(20.dp), elevation = 5.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Wasel3DIconBadge(
+                            icon = Icons.Rounded.Person,
+                            accentColor = WaselBrandColors.BrandOrange,
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                        )
+                        Text(
+                            "بيانات العميل والتسوق",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = WaselBrandColors.Ink,
+                        )
+                    }
+                    CustomerInfoLine("نوع الحساب", "مشتري / عميل واصل")
+                    CustomerInfoLine("الطلبات المكتملة", "$completedOrders طلب")
+                    CustomerInfoLine("عدد الإشعارات غير المقروءة", "${state.notifications.count { !it.isRead }}")
+                    CustomerInfoLine("رقم الهاتف المسجل", state.user?.phone.orEmpty().ifBlank { "غير مضاف" })
+                }
+            }
+        }
+
+        // Notifications Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("الإشعارات", style = MaterialTheme.typography.titleMedium)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Wasel3DIconBadge(
+                        icon = Icons.Rounded.Notifications,
+                        accentColor = WaselBrandColors.BrandOrange,
+                        size = 32.dp,
+                        iconSize = 18.dp,
+                    )
+                    Text(
+                        "الإشعارات",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = WaselBrandColors.Ink,
+                    )
+                }
                 IconButton(onClick = onRefresh) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "تحديث الإشعارات")
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = "تحديث الإشعارات",
+                        tint = WaselBrandColors.BrandOrangeDeep,
+                    )
                 }
             }
         }
@@ -992,18 +1290,31 @@ fun CustomerAccountTab(
             }
         } else {
             items(state.notifications, key = { it.id }) { ntf ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { if (!ntf.isRead) onMarkNotificationRead(ntf.id) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (ntf.isRead) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                    ),
-                    border = BorderStroke(1.dp, if (ntf.isRead) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                Wasel3DCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = if (ntf.isRead) 3.dp else 6.dp,
+                    topColor = if (ntf.isRead) Color(0xFFFFF8EC) else Color(0xFFFFEFE0),
+                    bottomColor = if (ntf.isRead) Color(0xFFEBDBC2) else Color(0xFFF3D4B0),
+                    onClick = { if (!ntf.isRead) onMarkNotificationRead(ntf.id) },
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(ntf.title, style = MaterialTheme.typography.labelLarge)
-                        Text(ntf.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (ntf.isRead) Icons.Rounded.CheckCircle else Icons.Rounded.Notifications,
+                                contentDescription = null,
+                                tint = if (ntf.isRead) WaselBrandColors.Muted else WaselBrandColors.BrandOrange,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(ntf.title, style = MaterialTheme.typography.labelLarge, color = WaselBrandColors.Ink, fontWeight = FontWeight.Bold)
+                        }
+                        Text(ntf.body, style = MaterialTheme.typography.bodyMedium, color = WaselBrandColors.Muted)
                     }
                 }
             }
@@ -1012,15 +1323,35 @@ fun CustomerAccountTab(
             FirebaseSyncCard(role = "CUSTOMER")
         }
         item {
-            OutlinedButton(
-                onClick = onLogout,
+            Wasel3DCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("customer_logout_button"),
+                shape = RoundedCornerShape(16.dp),
+                elevation = 4.dp,
+                topColor = Color(0xFFFFF0EE),
+                bottomColor = Color(0xFFF5D8D3),
+                onClick = onLogout,
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "خروج")
-                Text("  تسجيل الخروج")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "خروج", tint = WaselBrandColors.Danger)
+                    Text("  تسجيل الخروج", color = WaselBrandColors.Danger, fontWeight = FontWeight.ExtraBold)
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun CustomerInfoLine(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = WaselBrandColors.Muted)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = WaselBrandColors.Ink, fontWeight = FontWeight.Bold)
     }
 }

@@ -14,10 +14,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.platform.LocalContext
@@ -69,17 +77,26 @@ fun MerchantOrdersTab(
 ) {
     val context = LocalContext.current
     var filterTab by remember { mutableIntStateOf(0) } // 0 All, 1 New, 2 Preparing, 3 Done
+    var orderSearch by remember { mutableStateOf("") }
     var acceptTarget by remember { mutableStateOf<OrderDto?>(null) }
     var prepMinutesText by remember { mutableStateOf("20") }
     var rejectTarget by remember { mutableStateOf<OrderDto?>(null) }
     var rejectReason by remember { mutableStateOf("") }
 
-    val filtered = remember(orders, filterTab) {
-        when (filterTab) {
-            1 -> orders.filter { it.status == "PENDING" }
-            2 -> orders.filter { it.status in setOf("ACCEPTED", "PREPARING", "WAITING_FOR_DRIVER", "READY", "DRIVER_ASSIGNED", "PICKED_UP", "ON_THE_WAY") }
-            3 -> orders.filter { it.status in setOf("DELIVERED", "CANCELLED") }
-            else -> orders
+    val filtered = remember(orders, filterTab, orderSearch) {
+        val q = orderSearch.trim()
+        orders.filter { o ->
+            val matchFilter = when (filterTab) {
+                1 -> o.status == "PENDING"
+                2 -> o.status in setOf("ACCEPTED", "PREPARING", "WAITING_FOR_DRIVER", "READY", "DRIVER_ASSIGNED", "PICKED_UP", "ON_THE_WAY")
+                3 -> o.status in setOf("DELIVERED", "CANCELLED")
+                else -> true
+            }
+            val matchQ = q.isEmpty() ||
+                o.id.contains(q, ignoreCase = true) ||
+                o.customerName.contains(q, ignoreCase = true) ||
+                o.customerPhone.contains(q, ignoreCase = true)
+            matchFilter && matchQ
         }
     }
 
@@ -88,14 +105,29 @@ fun MerchantOrdersTab(
             onDismissRequest = { acceptTarget = null },
             title = { Text("قبول الطلب #${acceptTarget!!.id}") },
             text = {
-                OutlinedTextField(
-                    value = prepMinutesText,
-                    onValueChange = { prepMinutesText = it.filter(Char::isDigit) },
-                    label = { Text("وقت التجهيز المتوقع (بالدقائق)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf("15", "20", "30", "45", "60").forEach { mins ->
+                            FilterChip(
+                                selected = prepMinutesText == mins,
+                                onClick = { prepMinutesText = mins },
+                                label = { Text("$mins د") },
+                                modifier = Modifier.testTag("prep_chip_$mins"),
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = prepMinutesText,
+                        onValueChange = { prepMinutesText = it.filter(Char::isDigit) },
+                        label = { Text("وقت التجهيز المتوقع (بالدقائق)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             },
             confirmButton = {
                 Button(onClick = {
@@ -113,12 +145,26 @@ fun MerchantOrdersTab(
             onDismissRequest = { rejectTarget = null },
             title = { Text("رفض الطلب #${rejectTarget!!.id}") },
             text = {
-                OutlinedTextField(
-                    value = rejectReason,
-                    onValueChange = { rejectReason = it },
-                    label = { Text("سبب الرفض") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf("نفذت الكمية", "ضغط طلبات", "إغلاق مؤقت").forEach { preset ->
+                            FilterChip(
+                                selected = rejectReason == preset,
+                                onClick = { rejectReason = preset },
+                                label = { Text(preset) },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = rejectReason,
+                        onValueChange = { rejectReason = it },
+                        label = { Text("سبب الرفض") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             },
             confirmButton = {
                 Button(onClick = {
@@ -136,6 +182,16 @@ fun MerchantOrdersTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            OutlinedTextField(
+                value = orderSearch,
+                onValueChange = { orderSearch = it },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = "بحث") },
+                placeholder = { Text("ابحث برقم الطلب أو اسم العميل أو الهاتف...") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("merchant_order_search"),
+            )
+        }
         item {
             Row(
                 modifier = Modifier
@@ -173,7 +229,20 @@ fun MerchantOrdersTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("#${order.id}", style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("#${order.id}", style = MaterialTheme.typography.titleMedium)
+                                IconButton(
+                                    onClick = {
+                                        runCatching {
+                                            val cm = context.getSystemService(ClipboardManager::class.java)
+                                            cm?.setPrimaryClip(ClipData.newPlainText("order_id", order.id))
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("copy_order_${order.id}"),
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "نسخ رقم الطلب", tint = WaselBrandColors.Muted)
+                                }
+                            }
                             StatusPill(order.status)
                         }
                         Row(
@@ -271,6 +340,7 @@ fun MerchantReportsTab(
     state: MerchantUiState,
     onLogout: () -> Unit,
 ) {
+    val context = LocalContext.current
     var period by remember { mutableStateOf(AnalyticsPeriod.WEEK) }
     var metric by remember { mutableStateOf(RevenueMetric.GROSS) }
     val analytics = remember(state.orders, period) {
@@ -307,9 +377,9 @@ fun MerchantReportsTab(
                 points = analytics.dailySeries,
                 metric = metric,
                 accentColor = when (metric) {
-                    RevenueMetric.GROSS -> WaselBrandColors.MerchantPrimary
+                    RevenueMetric.GROSS -> WaselBrandColors.BrandOrange
                     RevenueMetric.NET -> WaselBrandColors.Success
-                    RevenueMetric.ORDERS -> WaselBrandColors.CustomerPrimary
+                    RevenueMetric.ORDERS -> WaselBrandColors.BrandOrangeDeep
                 },
             )
         }
@@ -321,13 +391,45 @@ fun MerchantReportsTab(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("إجمالي السجل المحاسبي المعتمد", style = MaterialTheme.typography.labelLarge)
                     Text(
                         "مبيعات: ${GeoUtils.formatCurrency(state.report.grossSales)} • عمولات: ${GeoUtils.formatCurrency(state.report.totalCommission)} • صافي: ${GeoUtils.formatCurrency(state.report.netEarnings)}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Button(
+                        onClick = {
+                            val storeName = state.selectedStore?.nameAr.orEmpty().ifBlank { "متجر واصل" }
+                            val topText = analytics.topProducts.take(5).joinToString("\n") {
+                                "- ${it.name}: ${it.quantity}× (${GeoUtils.formatCurrency(it.revenue)})"
+                            }
+                            val summary = buildString {
+                                appendLine("تقرير مبيعات $storeName (${period.labelAr})")
+                                appendLine("إجمالي المبيعات: ${GeoUtils.formatCurrency(state.report.grossSales)}")
+                                appendLine("عمولات المنصة: ${GeoUtils.formatCurrency(state.report.totalCommission)}")
+                                appendLine("صافي الأرباح: ${GeoUtils.formatCurrency(state.report.netEarnings)}")
+                                appendLine("الطلبات المكتملة: ${state.report.deliveredOrders}")
+                                if (topText.isNotBlank()) {
+                                    appendLine("\nالأكثر مبيعاً:")
+                                    appendLine(topText)
+                                }
+                            }
+                            runCatching {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "تقرير مبيعات $storeName")
+                                    putExtra(Intent.EXTRA_TEXT, summary)
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "مشاركة وتصدير التقرير"))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("share_merchant_report_button"),
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("مشاركة / تصدير التقرير")
+                    }
                 }
             }
         }

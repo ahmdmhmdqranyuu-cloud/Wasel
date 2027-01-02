@@ -69,10 +69,20 @@ object GeoUtils {
         "READY" -> "جاهز للتسليم"
         "WAITING_FOR_DRIVER" -> "بانتظار مندوب"
         "DRIVER_ASSIGNED" -> "تم تعيين مندوب"
+        "ARRIVED_AT_STORE" -> "وصل المندوب للمتجر"
         "PICKED_UP" -> "تم الاستلام من المتجر"
         "ON_THE_WAY" -> "في الطريق إليك"
+        "APPROACHING_CUSTOMER" -> "اقترب المندوب منك"
         "DELIVERED" -> "تم التوصيل"
         "CANCELLED" -> "ملغي"
+        else -> status
+    }
+
+    fun payoutStatusLabelAr(status: String): String = when (status.uppercase(Locale.US)) {
+        "PENDING" -> "قيد المراجعة"
+        "APPROVED" -> "معتمد"
+        "PAID" -> "تم التحويل"
+        "REJECTED" -> "مرفوض"
         else -> status
     }
 
@@ -82,3 +92,4 @@ object GeoUtils {
         else -> "قيد المراجعة"
     }
 }
+

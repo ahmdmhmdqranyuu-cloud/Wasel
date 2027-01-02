@@ -29,10 +29,10 @@ val CairoFontFamily = FontFamily(
 object WaselBrandColors {
     // Unified orange brand system matching the uploaded Wassally / Merchant / Driver mockups
     val BrandOrange = Color(0xFFF25C05)
-    val BrandOrangeBright = Color(0xFFFF6B1A)
-    val BrandOrangeDeep = Color(0xFFE04800)
-    val BrandPeach = Color(0xFFFFF1E8)
-    val BrandPeachStrong = Color(0xFFFFE2CE)
+    val BrandOrangeBright = Color(0xFFFF7A1A)
+    val BrandOrangeDeep = Color(0xFFD94600)
+    val BrandPeach = Color(0xFFF6E2C8)
+    val BrandPeachStrong = Color(0xFFECD0AE)
 
     val CustomerPrimary = BrandOrange
     val CustomerContainer = BrandPeach
@@ -41,20 +41,29 @@ object WaselBrandColors {
     val DriverPrimary = BrandOrange
     val DriverContainer = BrandPeach
     val AdminPrimary = Color(0xFF4338CA)
-    val AdminContainer = Color(0xFFEEF2FF)
+    val AdminContainer = Color(0xFFE6DEC8)
 
-    val Background = Color(0xFFF7F7F9)
-    val Surface = Color(0xFFFFFFFF)
-    val Ink = Color(0xFF1A1D1F)
-    val Muted = Color(0xFF6F767E)
-    val Border = Color(0xFFEDEDED)
+    // Unified Warm Beige Palette (replaces all white & dark/black backgrounds)
+    val Background = Color(0xFFF2E5CF)
+    val Surface = Color(0xFFFBF3E4)
+    val SurfaceHighlight = Color(0xFFFFF8EB)
+    val SurfaceVariant = Color(0xFFEADAC0)
+    val Ink = Color(0xFF2B1D14)
+    val Muted = Color(0xFF6D5849)
+    val Border = Color(0xFFD8C2A2)
+    val DarkBackground = Color(0xFFF2E5CF)
+    val DarkSurface = Color(0xFFFBF3E4)
+    val DarkSurfaceVariant = Color(0xFFEADAC0)
+    val DarkInk = Color(0xFF2B1D14)
+    val DarkMuted = Color(0xFF6D5849)
+    val DarkBorder = Color(0xFFD8C2A2)
     val Success = Color(0xFF16A34A)
-    val SuccessContainer = Color(0xFFE6F7EC)
+    val SuccessContainer = Color(0xFFE2EFE0)
     val Teal = Color(0xFF0F9D8A)
-    val TealContainer = Color(0xFFE5F6F3)
+    val TealContainer = Color(0xFFDDEEE5)
     val VerifiedBlue = Color(0xFF1D9BF0)
     val Warning = Color(0xFFB45309)
-    val WarningContainer = Color(0xFFFFF4E5)
+    val WarningContainer = Color(0xFFF5E3C3)
     val Danger = Color(0xFFDC2626)
 }
 
@@ -82,22 +91,25 @@ fun WaselCoreTheme(
     primaryColor: Color = WaselBrandColors.BrandOrange,
     primaryContainerColor: Color = WaselBrandColors.BrandPeach,
     rtl: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    // Always use the warm beige 3D color scheme across all 3 apps (never white or black).
     val scheme = lightColorScheme(
         primary = primaryColor,
-        onPrimary = Color.White,
+        onPrimary = Color(0xFFFFF8EE),
         primaryContainer = primaryContainerColor,
         onPrimaryContainer = primaryColor,
         secondary = WaselBrandColors.Ink,
-        onSecondary = Color.White,
+        onSecondary = Color(0xFFFFF8EE),
         background = WaselBrandColors.Background,
         onBackground = WaselBrandColors.Ink,
         surface = WaselBrandColors.Surface,
         onSurface = WaselBrandColors.Ink,
-        surfaceVariant = Color(0xFFF3F4F6),
+        surfaceVariant = WaselBrandColors.SurfaceVariant,
         onSurfaceVariant = WaselBrandColors.Muted,
         outline = WaselBrandColors.Border,
+        outlineVariant = WaselBrandColors.Border.copy(alpha = 0.7f),
         error = WaselBrandColors.Danger,
         onError = Color.White,
     )
@@ -112,3 +124,4 @@ fun WaselCoreTheme(
         )
     }
 }
+

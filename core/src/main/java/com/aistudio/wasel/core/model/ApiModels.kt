@@ -546,3 +546,29 @@ data class CreateZoneRequest(
     val estimatedMinutes: Int = 35,
 )
 
+data class DriverPayoutDto(
+    val id: String = "",
+    @Json(name = "driver_id") val driverId: String = "",
+    @Json(name = "driver_name") val driverName: String = "",
+    @Json(name = "driver_phone") val driverPhone: String = "",
+    val amount: Double = 0.0,
+    @Json(name = "payout_account") val payoutAccount: String = "",
+    val status: String = "PENDING",
+    val note: String = "",
+    @Json(name = "created_at") val createdAt: Long = 0L,
+    @Json(name = "updated_at") val updatedAt: Long = 0L,
+)
+
+data class DriverPayoutResponse(val payout: DriverPayoutDto = DriverPayoutDto())
+data class DriverPayoutsResponse(val payouts: List<DriverPayoutDto> = emptyList())
+
+data class CreatePayoutRequest(
+    val amount: Double,
+    val payoutAccount: String? = null,
+    val note: String = "",
+)
+
+data class UpdateAdminPayoutRequest(
+    val status: String,
+    val note: String? = null,
+)

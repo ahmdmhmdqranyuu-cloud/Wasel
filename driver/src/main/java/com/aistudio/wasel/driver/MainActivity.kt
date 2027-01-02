@@ -190,12 +190,18 @@ private fun DriverAppRoot(vm: DriverViewModel = viewModel()) {
                         )
                         1 -> DriverActiveTab(
                             orders = state.assignedOrders,
+                            arrivedOrderIds = state.arrivedOrderIds,
+                            onArrivedAtStore = vm::markArrivedAtStore,
                             onPushLocation = vm::pushLocation,
                             onPickup = vm::pickupOrder,
                             onOnTheWay = vm::markOnTheWay,
                             onDeliver = vm::deliverOrder,
                         )
-                        2 -> DriverEarningsTab(state = state, onLogout = vm::logout)
+                        2 -> DriverEarningsTab(
+                            state = state,
+                            onRequestPayout = vm::requestPayout,
+                            onLogout = vm::logout,
+                        )
                         else -> DriverAccountTab(state = state, onLogout = vm::logout)
                     }
                 }

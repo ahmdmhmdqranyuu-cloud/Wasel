@@ -83,7 +83,11 @@ private fun AdminAppRoot(vm: AdminViewModel = viewModel()) {
         onDismissError = vm::clearMessages,
     ) { currentTab ->
         when (currentTab) {
-            0 -> AdminOverviewTab(state = state, onSettleLedger = vm::settleLedger)
+            0 -> AdminOverviewTab(
+                state = state,
+                onSettleLedger = vm::settleLedger,
+                onUpdatePayout = { id, st -> vm.updatePayoutStatus(id, st) },
+            )
             1 -> AdminMerchantsTab(
                 stores = state.stores,
                 defaultCommission = state.settings.defaultCommissionPercent,

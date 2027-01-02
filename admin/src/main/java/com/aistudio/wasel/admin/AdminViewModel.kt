@@ -14,9 +14,11 @@ import com.aistudio.wasel.core.model.AppSettingsDto
 import com.aistudio.wasel.core.model.CouponDto
 import com.aistudio.wasel.core.model.CreateCouponRequest
 import com.aistudio.wasel.core.model.CreateZoneRequest
+import com.aistudio.wasel.core.model.DriverPayoutDto
 import com.aistudio.wasel.core.model.LoginRequest
 import com.aistudio.wasel.core.model.OrderDto
 import com.aistudio.wasel.core.model.UpdateAdminDriverRequest
+import com.aistudio.wasel.core.model.UpdateAdminPayoutRequest
 import com.aistudio.wasel.core.model.UpdateAdminStoreRequest
 import com.aistudio.wasel.core.model.UpdateAdminUserRequest
 import com.aistudio.wasel.core.model.UpdateSettingsRequest
@@ -50,6 +52,7 @@ data class AdminUiState(
     val users: List<AdminUserDto> = emptyList(),
     val orders: List<OrderDto> = emptyList(),
     val ledger: List<AdminLedgerEntryDto> = emptyList(),
+    val payouts: List<DriverPayoutDto> = emptyList(),
     val coupons: List<CouponDto> = emptyList(),
     val zones: List<ZoneDto> = emptyList(),
     val settings: AppSettingsDto = AppSettingsDto(),
@@ -122,6 +125,7 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
                 val usersDef = async { svc.getAdminUsers().users }
                 val ordersDef = async { svc.getAdminOrders().orders }
                 val ledgerDef = async { svc.getAdminLedger().entries }
+                val payoutsDef = async { runCatching { svc.getAdminPayouts().payouts }.getOrDefault(emptyList()) }
                 val couponsDef = async { svc.getAdminCoupons().coupons }
                 val zonesDef = async { svc.getZones().zones }
                 val settingsDef = async { svc.getSettings().settings }
@@ -132,6 +136,7 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
                     users = usersDef.await(),
                     orders = ordersDef.await(),
                     ledger = ledgerDef.await(),
+                    payouts = payoutsDef.await(),
                     coupons = couponsDef.await(),
                     zones = zonesDef.await(),
                     settings = settingsDef.await(),
@@ -147,6 +152,7 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
                         users = snap.users,
                         orders = snap.orders,
                         ledger = snap.ledger,
+                        payouts = snap.payouts,
                         coupons = snap.coupons,
                         zones = snap.zones,
                         settings = snap.settings,
@@ -197,6 +203,17 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
     fun settleLedger(ledgerId: String) {
         runAction("تمت تسوية القيد المالي وتحديث رصيد السائق.") {
             requireApi().settleLedgerEntry(ledgerId)
+        }
+    }
+
+    fun updatePayoutStatus(payoutId: String, status: String, note: String? = null) {
+        val label = when (status) {
+            "PAID" -> "تم تأكيد تحويل مستحقات المندوب."
+            "APPROVED" -> "تم اعتماد طلب السحب."
+            else -> "تم رفض طلب السحب."
+        }
+        runAction(label) {
+            requireApi().updateAdminPayout(payoutId, UpdateAdminPayoutRequest(status = status, note = note))
         }
     }
 
@@ -289,6 +306,7 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
         val users: List<AdminUserDto>,
         val orders: List<OrderDto>,
         val ledger: List<AdminLedgerEntryDto>,
+        val payouts: List<DriverPayoutDto>,
         val coupons: List<CouponDto>,
         val zones: List<ZoneDto>,
         val settings: AppSettingsDto,

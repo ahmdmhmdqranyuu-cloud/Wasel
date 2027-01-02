@@ -71,6 +71,8 @@ private fun MerchantAppRoot(vm: MerchantViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var tab by remember { mutableIntStateOf(0) } // 0 Home, 1 Products, 2 Orders, 3 Reports, 4 Account
+    var openAddTrigger by remember { mutableIntStateOf(0) }
+    var pendingInventoryFilter by remember { mutableIntStateOf(0) } // 0 ALL, 1 LOW
 
     LaunchedEffect(state.infoMessage) {
         state.infoMessage?.let {
@@ -159,15 +161,33 @@ private fun MerchantAppRoot(vm: MerchantViewModel = viewModel()) {
                     0 -> MerchantHomeDashboard(
                         state = state,
                         onRefresh = vm::refreshAll,
+                        onSelectStore = vm::selectStore,
                         onOpenOrders = { tab = 2 },
                         onOpenProducts = { tab = 1 },
+                        onOpenAddProduct = {
+                            openAddTrigger++
+                            tab = 1
+                        },
+                        onOpenLowStock = {
+                            pendingInventoryFilter = 1
+                            tab = 1
+                        },
                         onOpenReports = { tab = 3 },
                         onToggleProductAvailable = { productId, _ ->
                             state.products.firstOrNull { it.id == productId }?.let(vm::toggleProductAvailability)
                         },
                         onDismissError = vm::clearMessages,
                     )
-                    1 -> MerchantStoreAndProductsTab(state = state, vm = vm)
+                    1 -> MerchantStoreAndProductsTab(
+                        state = state,
+                        vm = vm,
+                        initialShowAdd = openAddTrigger > 0,
+                        initialFilter = if (pendingInventoryFilter == 1) "LOW" else "ALL",
+                        onConsumedInitialTrigger = {
+                            openAddTrigger = 0
+                            pendingInventoryFilter = 0
+                        },
+                    )
                     2 -> MerchantOrdersTab(
                         orders = state.orders,
                         onAccept = vm::acceptOrder,

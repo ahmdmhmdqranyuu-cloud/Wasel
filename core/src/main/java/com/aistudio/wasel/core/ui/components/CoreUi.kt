@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -164,10 +165,10 @@ fun EmptyStateCard(
     icon: ImageVector = Icons.Outlined.Inbox,
     modifier: Modifier = Modifier,
 ) {
-    Card(
+    Wasel3DCard(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(20.dp),
+        elevation = 5.dp,
     ) {
         Column(
             modifier = Modifier
@@ -260,7 +261,7 @@ fun RoleAuthScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(WaselWarmSurfaceBrush),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -272,20 +273,13 @@ fun RoleAuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = appTitle,
-                    tint = Color.White,
-                    modifier = Modifier.size(38.dp),
-                )
-            }
+            Wasel3DIconBadge(
+                icon = icon,
+                contentDescription = appTitle,
+                accentColor = MaterialTheme.colorScheme.primary,
+                size = 76.dp,
+                iconSize = 40.dp,
+            )
 
             Text(appTitle, style = MaterialTheme.typography.headlineSmall)
             Text(
@@ -303,10 +297,10 @@ fun RoleAuthScreen(
                 ErrorBanner(message = errorMessage, onDismiss = onClearError)
             }
 
-            Card(
+            Wasel3DCard(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shape = RoundedCornerShape(22.dp),
+                elevation = 8.dp,
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -468,6 +462,7 @@ fun LiveTrackingMapCard(
     modifier: Modifier = Modifier,
 ) {
     var zoom by remember { mutableIntStateOf(14) }
+    var mapLayer by remember { mutableIntStateOf(0) } // 0 قياسي, 1 تضاريس, 2 خفيف
     val hasDriver = GeoUtils.hasValidCoord(driverLat, driverLng)
     val hasStore = GeoUtils.hasValidCoord(storeLat, storeLng)
     val hasCustomer = GeoUtils.hasValidCoord(customerLat, customerLng)
@@ -492,7 +487,16 @@ fun LiveTrackingMapCard(
     val latRad = Math.toRadians(centerLat.coerceIn(-85.0, 85.0))
     val tileY = floor((1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n).toInt()
         .coerceIn(0, (1 shl zoom) - 1)
-    val tileUrl = "https://tile.openstreetmap.org/$zoom/$tileX/$tileY.png"
+    val tileUrl = when (mapLayer) {
+        1 -> "https://tile.opentopomap.org/$zoom/$tileX/$tileY.png"
+        2 -> "https://basemaps.cartocdn.com/light_all/$zoom/$tileX/$tileY.png"
+        else -> "https://tile.openstreetmap.org/$zoom/$tileX/$tileY.png"
+    }
+    val layerLabel = when (mapLayer) {
+        1 -> "تضاريس"
+        2 -> "خفيف"
+        else -> "قياسي"
+    }
 
     val distKm = when {
         hasDriver && hasCustomer -> GeoUtils.distanceKm(driverLat, driverLng, customerLat, customerLng)
@@ -509,17 +513,17 @@ fun LiveTrackingMapCard(
         label = "pulseRadius",
     )
 
-    Card(
+    Wasel3DCard(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(20.dp),
+        elevation = 6.dp,
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp)
-                    .background(Color(0xFFE7ECF2)),
+                    .height(215.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 AsyncImage(
                     model = tileUrl,
@@ -533,27 +537,47 @@ fun LiveTrackingMapCard(
                     val drvPt = if (hasDriver) Offset(size.width * 0.50f, size.height * 0.47f) else storePt
 
                     drawLine(
-                        color = Color(0xFF1D4ED8),
+                        color = WaselBrandColors.BrandOrange,
                         start = storePt,
                         end = custPt,
-                        strokeWidth = 6f,
+                        strokeWidth = 7f,
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)),
                     )
-                    drawCircle(color = Color(0xFF1D4ED8), radius = 14f, center = storePt)
+                    drawCircle(color = WaselBrandColors.BrandOrange, radius = 14f, center = storePt)
                     drawCircle(color = Color.White, radius = 6f, center = storePt)
 
-                    drawCircle(color = Color(0xFFDC2626), radius = 14f, center = custPt)
+                    drawCircle(color = WaselBrandColors.Danger, radius = 14f, center = custPt)
                     drawCircle(color = Color.White, radius = 6f, center = custPt)
 
                     if (hasDriver) {
                         drawCircle(
-                            color = Color(0xFF0F8A6E).copy(alpha = 0.28f),
+                            color = WaselBrandColors.Teal.copy(alpha = 0.28f),
                             radius = pulseRadius,
                             center = drvPt,
                         )
-                        drawCircle(color = Color(0xFF0F8A6E), radius = 15f, center = drvPt)
+                        drawCircle(color = WaselBrandColors.Teal, radius = 15f, center = drvPt)
                         drawCircle(color = Color.White, radius = 6f, center = drvPt)
                     }
+                }
+
+                // Layer switcher pill
+                Surface(
+                    onClick = { mapLayer = (mapLayer + 1) % 3 },
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    shape = RoundedCornerShape(999.dp),
+                    shadowElevation = 3.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                        .testTag("map_layer_switch_button"),
+                ) {
+                    Text(
+                        text = "طبقة: $layerLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
                 }
 
                 Column(
@@ -562,6 +586,12 @@ fun LiveTrackingMapCard(
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    FilledTonalIconButton(
+                        onClick = { zoom = 14 },
+                        modifier = Modifier.testTag("map_recenter_button"),
+                    ) {
+                        Icon(Icons.Rounded.MyLocation, contentDescription = "توسيط الخريطة")
+                    }
                     FilledTonalIconButton(
                         onClick = { zoom = (zoom + 1).coerceAtMost(18) },
                         modifier = Modifier.testTag("map_zoom_in_button"),
@@ -580,8 +610,9 @@ fun LiveTrackingMapCard(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(10.dp),
-                    color = Color.White.copy(alpha = 0.94f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                     shape = RoundedCornerShape(10.dp),
+                    shadowElevation = 2.dp,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -591,16 +622,17 @@ fun LiveTrackingMapCard(
                         Icon(
                             Icons.Rounded.LocationOn,
                             contentDescription = "المسافة",
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = WaselBrandColors.BrandOrange,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = if (distKm > 0.0) {
-                                String.format("%.1f كم • حوالي %d د", distKm, etaMin)
+                                String.format(java.util.Locale.US, "%.1f كم • حوالي %d د", distKm, etaMin)
                             } else {
                                 "بانتظار إحداثيات GPS حية"
                             },
                             style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
@@ -615,7 +647,7 @@ fun LiveTrackingMapCard(
                 Text(
                     text = "المتجر: $storeLabel",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF1D4ED8),
+                    color = WaselBrandColors.BrandOrange,
                 )
                 Text(
                     text = "الوجهة: $customerLabel",
@@ -667,10 +699,10 @@ fun MetricCard(
     accent: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier,
 ) {
-    Card(
+    Wasel3DCard(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(18.dp),
+        elevation = 5.dp,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

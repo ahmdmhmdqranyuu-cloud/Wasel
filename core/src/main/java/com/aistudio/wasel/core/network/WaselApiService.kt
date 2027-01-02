@@ -18,7 +18,10 @@ import com.aistudio.wasel.core.model.CreateProductRequest
 import com.aistudio.wasel.core.model.CreateStoreRequest
 import com.aistudio.wasel.core.model.CreateZoneRequest
 import com.aistudio.wasel.core.model.DeviceTokenRequest
+import com.aistudio.wasel.core.model.CreatePayoutRequest
 import com.aistudio.wasel.core.model.DriverEarningsResponse
+import com.aistudio.wasel.core.model.DriverPayoutResponse
+import com.aistudio.wasel.core.model.DriverPayoutsResponse
 import com.aistudio.wasel.core.model.DriverProfileResponse
 import com.aistudio.wasel.core.model.HealthResponse
 import com.aistudio.wasel.core.model.IdStatusResponse
@@ -39,6 +42,7 @@ import com.aistudio.wasel.core.model.ReviewResponse
 import com.aistudio.wasel.core.model.StoreDetailResponse
 import com.aistudio.wasel.core.model.StoresResponse
 import com.aistudio.wasel.core.model.UpdateAdminDriverRequest
+import com.aistudio.wasel.core.model.UpdateAdminPayoutRequest
 import com.aistudio.wasel.core.model.UpdateAdminStoreRequest
 import com.aistudio.wasel.core.model.UpdateAdminUserRequest
 import com.aistudio.wasel.core.model.UpdateProductRequest
@@ -193,8 +197,17 @@ interface WaselApiService {
     @GET("v1/driver/earnings")
     suspend fun getDriverEarnings(): DriverEarningsResponse
 
+    @GET("v1/driver/payouts")
+    suspend fun getDriverPayouts(): DriverPayoutsResponse
+
+    @POST("v1/driver/payouts")
+    suspend fun requestDriverPayout(@Body body: CreatePayoutRequest): DriverPayoutResponse
+
     @POST("v1/orders/{id}/claim")
     suspend fun claimOrder(@Path("id") orderId: String): OkResponse
+
+    @POST("v1/orders/{id}/arrived-store")
+    suspend fun arrivedAtStore(@Path("id") orderId: String): OkResponse
 
     @POST("v1/orders/{id}/pickup")
     suspend fun pickupOrder(@Path("id") orderId: String): OkResponse
@@ -259,4 +272,10 @@ interface WaselApiService {
 
     @POST("v1/admin/zones")
     suspend fun upsertZone(@Body body: CreateZoneRequest): IdStatusResponse
+
+    @GET("v1/admin/payouts")
+    suspend fun getAdminPayouts(): DriverPayoutsResponse
+
+    @PATCH("v1/admin/payouts/{id}")
+    suspend fun updateAdminPayout(@Path("id") payoutId: String, @Body body: UpdateAdminPayoutRequest): OkResponse
 }

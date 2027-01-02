@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.aistudio.wasel.core.firebase.FirebaseAuthManager
 import com.aistudio.wasel.core.firebase.FirestoreSyncRepository
 import com.aistudio.wasel.core.model.AvailabilityRequest
+import com.aistudio.wasel.core.model.CreatePayoutRequest
 import com.aistudio.wasel.core.model.DriverEarningsResponse
+import com.aistudio.wasel.core.model.DriverPayoutDto
 import com.aistudio.wasel.core.model.DriverProfileDto
 import com.aistudio.wasel.core.model.LocationUpdateRequest
 import com.aistudio.wasel.core.model.LoginRequest
@@ -38,6 +40,8 @@ data class DriverUiState(
     val availableOrders: List<OrderDto> = emptyList(),
     val assignedOrders: List<OrderDto> = emptyList(),
     val earnings: DriverEarningsResponse = DriverEarningsResponse(),
+    val payouts: List<DriverPayoutDto> = emptyList(),
+    val arrivedOrderIds: Set<String> = emptySet(),
 )
 
 class DriverViewModel(app: Application) : AndroidViewModel(app) {
@@ -140,7 +144,8 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                 val avail = service.getAvailableDriverOrders().orders
                 val assigned = service.getAssignedDriverOrders().orders
                 val earn = service.getDriverEarnings()
-                listOf(profile, avail, assigned, earn, me)
+                val payouts = runCatching { service.getDriverPayouts().payouts }.getOrDefault(emptyList())
+                listOf(profile, avail, assigned, earn, me, payouts)
             }.onSuccess { data ->
                 @Suppress("UNCHECKED_CAST")
                 _state.update {
@@ -152,6 +157,7 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                         availableOrders = data[1] as List<OrderDto>,
                         assignedOrders = data[2] as List<OrderDto>,
                         earnings = data[3] as DriverEarningsResponse,
+                        payouts = data[5] as List<DriverPayoutDto>,
                     )
                 }
             }.onFailure { err ->
@@ -230,6 +236,41 @@ class DriverViewModel(app: Application) : AndroidViewModel(app) {
                     refreshAll()
                 }
                 .onFailure { err -> _state.update { it.copy(errorMessage = WaselApiClient.extractErrorMessage(err)) } }
+        }
+    }
+
+    fun markArrivedAtStore(orderId: String) {
+        viewModelScope.launch {
+            runCatching { requireApi().arrivedAtStore(orderId) }
+                .onSuccess {
+                    _state.update {
+                        it.copy(
+                            arrivedOrderIds = it.arrivedOrderIds + orderId,
+                            infoMessage = "تم إبلاغ المتجر والعميل بوصولك للمتجر.",
+                        )
+                    }
+                }
+                .onFailure { err -> _state.update { it.copy(errorMessage = WaselApiClient.extractErrorMessage(err)) } }
+        }
+    }
+
+    fun requestPayout(amount: Double, payoutAccount: String, note: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching {
+                requireApi().requestDriverPayout(
+                    CreatePayoutRequest(
+                        amount = amount,
+                        payoutAccount = payoutAccount.trim().ifBlank { null },
+                        note = note.trim(),
+                    ),
+                )
+            }.onSuccess {
+                _state.update { it.copy(infoMessage = "تم إرسال طلب سحب الأرباح بنجاح للمراجعة.") }
+                refreshAll()
+            }.onFailure { err ->
+                _state.update { it.copy(isLoading = false, errorMessage = WaselApiClient.extractErrorMessage(err)) }
+            }
         }
     }
 

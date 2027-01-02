@@ -229,8 +229,9 @@ fun AppSuiteHubScreen(
         item {
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, WaselBrandColors.Border),
+                color = WaselBrandColors.Surface,
+                shadowElevation = 5.dp,
+                border = BorderStroke(1.2.dp, WaselBrandColors.Border),
             ) {
                 Column(
                     modifier = Modifier
@@ -262,8 +263,9 @@ fun AppSuiteHubScreen(
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = Color(0xFF1E1A18),
-                shadowElevation = 2.dp,
+                color = Color(0xFF8A5A33),
+                shadowElevation = 7.dp,
+                border = BorderStroke(1.2.dp, Color(0xFFD9AE7E)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
@@ -323,10 +325,10 @@ private fun SuiteAppCard(
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = Color.White,
-        shadowElevation = if (featured) 3.dp else 1.5.dp,
+        color = WaselBrandColors.Surface,
+        shadowElevation = if (featured) 8.dp else 5.dp,
         border = BorderStroke(
-            width = if (featured) 1.5.dp else 1.dp,
+            width = if (featured) 1.5.dp else 1.2.dp,
             color = if (featured) WaselBrandColors.BrandOrange else WaselBrandColors.Border,
         ),
         modifier = Modifier
@@ -409,22 +411,19 @@ private fun PipelineStepChip(label: String, count: String, color: Color, modifie
 }
 
 /**
- * Shared orange gradient top header displayed inside each separated app mode
- * matching the reference screenshot with the frosted "تبديل التطبيق" pill button.
+ * Shared 3D orange gradient top header displayed inside each app mode.
+ * The app switcher button has been removed per user request.
  */
 @Composable
 fun ActiveAppSwitcherBar(
     appName: String,
-    accentColor: Color,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color,
     icon: ImageVector,
-    onSwitchApp: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSwitchApp: () -> Unit = {},
 ) {
-    val s = LocalAppStrings.current
     WaselGradientHeaderBar(
         title = appName,
         icon = icon,
-        switchLabel = if (s.isRtl) "تبديل التطبيق" else "Switch App",
-        onSwitchApp = onSwitchApp,
         applyStatusBarsPadding = true,
         accentStart = WaselBrandColors.BrandOrangeBright,
         accentEnd = WaselBrandColors.BrandOrangeDeep,

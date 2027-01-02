@@ -14,30 +14,38 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeliveryDining
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -59,13 +67,18 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,15 +96,25 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import org.json.JSONArray
 import com.aistudio.wasel.core.R as CoreR
 import com.aistudio.wasel.core.model.CategoryDto
 import com.aistudio.wasel.core.model.StoreDto
 import com.aistudio.wasel.core.ui.components.BackendConnectionState
+import com.aistudio.wasel.core.ui.components.Wasel3DCard
+import com.aistudio.wasel.core.ui.components.WaselAutoPromoCarousel
+import com.aistudio.wasel.core.ui.components.WaselCircularCategoryStrip
+import com.aistudio.wasel.core.ui.components.WaselReferenceLocationFilterRow
+import com.aistudio.wasel.core.ui.components.WaselReferenceSearchBar
+import com.aistudio.wasel.core.ui.components.WaselReferenceTopBar
+import com.aistudio.wasel.core.ui.components.waselRefCategoryHeading
+import com.aistudio.wasel.core.ui.components.waselStoreMatchesRefCategory
 import com.aistudio.wasel.core.ui.components.EmptyStateCard
 import com.aistudio.wasel.core.ui.components.ErrorBanner
 import com.aistudio.wasel.core.ui.components.StatusPill
@@ -156,300 +179,287 @@ fun WassallyCustomerHomeScreen(
 
     var search by remember { mutableStateOf(state.searchQuery) }
     var openOnly by remember { mutableStateOf(false) }
-    var favoriteIds by remember { mutableStateOf(setOf<String>()) }
+    var freeDeliveryOnly by remember { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf("DEFAULT") } // DEFAULT, RATING, FASTEST
+    var showFilterDialog by remember { mutableStateOf(false) }
+    var showLocationDialog by remember { mutableStateOf(false) }
+    var selectedRefCatId by remember { mutableStateOf<String?>(state.selectedCategoryId) }
+
+    val favContext = androidx.compose.ui.platform.LocalContext.current
+    val favPrefs = remember(favContext) {
+        favContext.getSharedPreferences("wasel_customer_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var selectedLocation by remember {
+        mutableStateOf(
+            favPrefs.getString("selected_location", null)
+                ?.takeIf { it.isNotBlank() }
+                ?: state.orders.firstOrNull()?.deliveryAddress?.takeIf { it.isNotBlank() }
+                ?: "اختر موقع التوصيل",
+        )
+    }
+    var customLocationDraft by remember { mutableStateOf(selectedLocation) }
+    var favoriteIds by remember {
+        mutableStateOf(favPrefs.getStringSet("favorite_store_ids", emptySet())?.toSet() ?: emptySet())
+    }
+    var recentSearches by remember {
+        mutableStateOf(
+            runCatching {
+                val arr = JSONArray(favPrefs.getString("recent_searches", "[]") ?: "[]")
+                List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() }.take(6)
+            }.getOrDefault(emptyList()),
+        )
+    }
+    fun saveRecentSearch(raw: String) {
+        val term = raw.trim()
+        if (term.length < 2) return
+        val updated = (listOf(term) + recentSearches.filterNot { it.equals(term, ignoreCase = true) }).take(6)
+        recentSearches = updated
+        favPrefs.edit().putString("recent_searches", JSONArray(updated).toString()).apply()
+    }
+    fun clearRecentSearches() {
+        recentSearches = emptyList()
+        favPrefs.edit().remove("recent_searches").apply()
+    }
+    fun saveLocation(loc: String) {
+        val trimmed = loc.trim()
+        if (trimmed.isNotEmpty()) {
+            selectedLocation = trimmed
+            favPrefs.edit().putString("selected_location", trimmed).apply()
+        }
+        showLocationDialog = false
+    }
+
     val cartCount = state.cart.values.sumOf { it.qty }
     val cartTotal = state.cart.values.sumOf { it.product.price * it.qty }
     val unreadNotifs = state.notifications.count { !it.isRead }
-    val shownStores = remember(state.stores, openOnly) {
-        if (openOnly) state.stores.filter { it.isOpen } else state.stores
-    }
-    val previewMode = LocalInspectionMode.current
-    val promoPainter = if (previewMode) painterResource(CoreR.drawable.img_promo_burger) else null
-    val activeOrder = state.orders.firstOrNull { it.status !in setOf("DELIVERED", "CANCELLED") }
+    val filterActive = openOnly || freeDeliveryOnly || sortMode != "DEFAULT"
 
-    Box(modifier = Modifier.fillMaxSize().background(WaselBrandColors.Background)) {
+    val shownStores = remember(state.stores, openOnly, freeDeliveryOnly, sortMode, selectedRefCatId, search) {
+        var list = state.stores.filter { st ->
+            waselStoreMatchesRefCategory(selectedRefCatId, st.categoryId, st.nameAr, st.descriptionAr)
+        }
+        val q = search.trim()
+        if (q.isNotEmpty()) {
+            list = list.filter { st ->
+                st.nameAr.contains(q, ignoreCase = true) ||
+                    st.nameEn.contains(q, ignoreCase = true) ||
+                    st.descriptionAr.contains(q, ignoreCase = true) ||
+                    st.categoryId.contains(q, ignoreCase = true)
+            }
+        }
+        if (openOnly) list = list.filter { it.isOpen }
+        if (freeDeliveryOnly) list = list.filter { it.deliveryFee <= 0.0 }
+        when (sortMode) {
+            "RATING" -> list.sortedByDescending { it.ratingAvg }
+            "FASTEST" -> list.sortedBy { it.estimatedMinutes }
+            else -> list
+        }
+    }
+    val searchSuggestions = remember(state.categories, state.stores, recentSearches, search) {
+        val q = search.trim()
+        if (q.isNotEmpty()) {
+            (state.stores.map { it.nameAr } + state.categories.map { it.nameAr })
+                .map { it.trim() }
+                .filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) }
+                .distinctBy { it.lowercase() }
+                .take(6)
+        } else {
+            emptyList()
+        }
+    }
+    val activeOrder = state.orders.firstOrNull { it.status !in setOf("DELIVERED", "CANCELLED") }
+    val sectionTitle = waselRefCategoryHeading(selectedRefCatId, isRtl = true)
+
+    if (showLocationDialog) {
+        AlertDialog(
+            onDismissRequest = { showLocationDialog = false },
+            containerColor = WaselBrandColors.Surface,
+            title = { Text("اختر موقع التوصيل", fontWeight = FontWeight.ExtraBold, color = WaselBrandColors.Ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = customLocationDraft,
+                        onValueChange = { customLocationDraft = it },
+                        label = { Text("العنوان أو الحي") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("location_input_field"),
+                    )
+                    val presets = listOf("وسط البلد", "الرياض، حي النرجس", "جدة، حي الشاطئ", "المنزل", "العمل")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(presets) { p ->
+                            AssistChip(
+                                onClick = { customLocationDraft = p },
+                                label = { Text(p, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { saveLocation(customLocationDraft) }) {
+                    Text("حفظ الموقع", fontWeight = FontWeight.Bold, color = WaselBrandColors.BrandOrange)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLocationDialog = false }) { Text("إلغاء") }
+            },
+        )
+    }
+
+    if (showFilterDialog) {
+        AlertDialog(
+            onDismissRequest = { showFilterDialog = false },
+            containerColor = WaselBrandColors.Surface,
+            title = { Text("فلترة المتاجر والمنتجات", fontWeight = FontWeight.ExtraBold, color = WaselBrandColors.Ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = openOnly,
+                            onClick = { openOnly = !openOnly },
+                            label = { Text("مفتوح الآن") },
+                        )
+                        FilterChip(
+                            selected = freeDeliveryOnly,
+                            onClick = { freeDeliveryOnly = !freeDeliveryOnly },
+                            label = { Text("توصيل مجاني") },
+                        )
+                    }
+                    Text("ترتيب حسب:", style = MaterialTheme.typography.labelLarge, color = WaselBrandColors.Ink)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        FilterChip(selected = sortMode == "DEFAULT", onClick = { sortMode = "DEFAULT" }, label = { Text("الافتراضي") })
+                        FilterChip(selected = sortMode == "RATING", onClick = { sortMode = "RATING" }, label = { Text("الأعلى تقييماً") })
+                        FilterChip(selected = sortMode == "FASTEST", onClick = { sortMode = "FASTEST" }, label = { Text("الأسرع") })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFilterDialog = false }) {
+                    Text("تطبيق", fontWeight = FontWeight.Bold, color = WaselBrandColors.BrandOrange)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    openOnly = false
+                    freeDeliveryOnly = false
+                    sortMode = "DEFAULT"
+                    showFilterDialog = false
+                }) { Text("إعادة ضبط") }
+            },
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(com.aistudio.wasel.core.ui.components.WaselWarmSurfaceBrush)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = if (cartCount > 0) 92.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // === TOP HEADER (White surface matching Wassally screenshot) ===
+            // === EXACT REFERENCE TOP HEADER: App Logo (Right) + Cart & Bell (Left) ===
             item {
-                Surface(
-                    color = Color.White,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth(),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(top = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        // Brand Row + Action Circles
-                        Row(
+                    WaselReferenceTopBar(
+                        brandTitleEn = "Wasel",
+                        brandTitleAr = "واصل",
+                        cartCount = cartCount,
+                        unreadNotifs = unreadNotifs,
+                        onCartClick = onOpenCart,
+                        onNotificationsClick = onOpenAccount,
+                    )
+
+                    // === SECOND ROW: Location Picker (Right) + Filter Pill (Left) ===
+                    WaselReferenceLocationFilterRow(
+                        locationLabel = selectedLocation,
+                        subtitle = if (state.connectionState == BackendConnectionState.CONFIGURED_ONLINE) "التوصيل إلى • متصل" else "التوصيل إلى",
+                        filterActive = filterActive,
+                        filterLabel = if (filterActive) "فلتر نشط" else "فلتر",
+                        onLocationClick = {
+                            customLocationDraft = if (selectedLocation == "اختر موقع التوصيل") "" else selectedLocation
+                            showLocationDialog = true
+                        },
+                        onFilterClick = { showFilterDialog = true },
+                    )
+
+                    // === THIRD ROW: 3D Beige Pill Search Bar with Orange Mic ===
+                    WaselReferenceSearchBar(
+                        query = search,
+                        placeholder = "ابحث عن مطعم، وجبة، أو منتج...",
+                        onQueryChange = {
+                            search = it
+                            onFilter(selectedRefCatId, it)
+                        },
+                        onSearch = {
+                            saveRecentSearch(search)
+                            onFilter(selectedRefCatId, search)
+                        },
+                        onClear = {
+                            search = ""
+                            onFilter(selectedRefCatId, "")
+                        },
+                        onMicClick = { saveRecentSearch(search) },
+                    )
+
+                    // Live Search Suggestions (only when typing or recent history exists)
+                    if (search.isNotBlank() && searchSuggestions.isNotEmpty()) {
+                        LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            // Brand Logo (Start / Right in RTL)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            Brush.linearGradient(
-                                                listOf(WaselBrandColors.BrandOrangeBright, WaselBrandColors.BrandOrangeDeep),
-                                            ),
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = "W",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 22.sp,
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = "Wassally",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = WaselBrandColors.BrandOrange,
-                                        lineHeight = 18.sp,
-                                    )
-                                    Text(
-                                        text = "وصلي",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = WaselBrandColors.Ink,
-                                        lineHeight = 15.sp,
-                                    )
-                                }
-                            }
-
-                            // Notification + Cart Icon Circles (End / Left in RTL)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFFF6F6F8),
-                                    border = BorderStroke(1.dp, Color(0xFFEEEEEE)),
-                                ) {
-                                    Box(contentAlignment = Alignment.TopEnd) {
-                                        IconButton(
-                                            onClick = onOpenAccount,
-                                            modifier = Modifier.testTag("customer_header_notif"),
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.NotificationsNone,
-                                                contentDescription = "الإشعارات",
-                                                tint = WaselBrandColors.Ink,
-                                            )
-                                        }
-                                        if (unreadNotifs > 0) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .offset(x = (-6).dp, y = 6.dp)
-                                                    .size(9.dp)
-                                                    .clip(CircleShape)
-                                                    .background(WaselBrandColors.BrandOrange),
-                                            )
-                                        }
-                                    }
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFFF6F6F8),
-                                    border = BorderStroke(1.dp, Color(0xFFEEEEEE)),
-                                ) {
-                                    Box(contentAlignment = Alignment.TopEnd) {
-                                        IconButton(
-                                            onClick = onOpenCart,
-                                            modifier = Modifier.testTag("customer_header_cart"),
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.ShoppingCart,
-                                                contentDescription = "السلة",
-                                                tint = WaselBrandColors.Ink,
-                                            )
-                                        }
-                                        if (cartCount > 0) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .offset(x = (-2).dp, y = 2.dp)
-                                                    .clip(CircleShape)
-                                                    .background(WaselBrandColors.BrandOrange)
-                                                    .padding(horizontal = 5.dp, vertical = 1.dp),
-                                            ) {
-                                                Text(
-                                                    text = "$cartCount",
-                                                    color = Color.White,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Delivery Location + Filter Pill Row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.LocationOn,
-                                    contentDescription = "عنوان التوصيل",
-                                    tint = WaselBrandColors.BrandOrange,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                                Column {
-                                    Text(
-                                        text = if (state.connectionState == BackendConnectionState.CONFIGURED_ONLINE) "التوصيل إلى • متصل" else "التوصيل إلى",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = WaselBrandColors.Muted,
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = state.orders.firstOrNull()?.deliveryAddress?.ifBlank { "اختر عنوان التوصيل" } ?: "اختر موقعك عند الطلب",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = WaselBrandColors.Ink,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                            items(searchSuggestions, key = { "home_suggest_$it" }) { term ->
+                                AssistChip(
+                                    onClick = {
+                                        search = term
+                                        saveRecentSearch(term)
+                                        onFilter(selectedRefCatId, term)
+                                    },
+                                    label = { Text(term, maxLines = 1) },
+                                    leadingIcon = {
                                         Icon(
-                                            Icons.Rounded.KeyboardArrowDown,
+                                            Icons.Rounded.AutoAwesome,
                                             contentDescription = null,
-                                            tint = WaselBrandColors.Ink,
-                                            modifier = Modifier.size(18.dp),
+                                            tint = WaselBrandColors.BrandOrange,
+                                            modifier = Modifier.size(16.dp),
                                         )
-                                    }
-                                }
-                            }
-                            Surface(
-                                color = if (openOnly) WaselBrandColors.BrandOrange else WaselBrandColors.BrandPeach,
-                                shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable { openOnly = !openOnly }
-                                    .testTag("filter_open_only"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Tune,
-                                        contentDescription = "فلتر المفتوح الآن",
-                                        tint = if (openOnly) Color.White else WaselBrandColors.BrandOrange,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = if (openOnly) "مفتوح الآن" else "فلتر",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (openOnly) Color.White else WaselBrandColors.BrandOrange,
-                                    )
-                                }
-                            }
-                        }
-
-                        // Rounded White Search Pill Bar with trailing orange mic/search tile
-                        Surface(
-                            color = Color(0xFFF6F6F8),
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, Color(0xFFECECEE)),
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(start = 14.dp, end = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Search,
-                                    contentDescription = "بحث",
-                                    tint = WaselBrandColors.BrandOrange,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                    if (search.isEmpty()) {
-                                        Text(
-                                            text = "ابحث عن مطعم، وجبة، أو منتج...",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = WaselBrandColors.Muted,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    BasicTextField(
-                                        value = search,
-                                        onValueChange = {
-                                            search = it
-                                            onFilter(state.selectedCategoryId, it)
-                                        },
-                                        singleLine = true,
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = WaselBrandColors.Ink),
-                                        cursorBrush = SolidColor(WaselBrandColors.BrandOrange),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("customer_search_input"),
-                                    )
-                                }
-                                Box(
+                                    },
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(WaselBrandColors.BrandOrange),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Mic,
-                                        contentDescription = "بحث سريع",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("home_suggestion_chip"),
+                                )
                             }
                         }
-
-                        // Horizontal Circular Categories Row
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    } else if (search.isBlank() && recentSearches.isNotEmpty()) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CircularCategoryChip(
-                                label = "الكل",
-                                icon = Icons.Rounded.Restaurant,
-                                bgColor = Color(0xFFFFF1E8),
-                                selected = state.selectedCategoryId == null,
-                                onClick = { onFilter(null, search) },
-                                tag = "cat_all",
-                            )
-                            state.categories.forEach { cat ->
-                                val (icon, bg) = categoryIconFor(cat.id + " " + cat.nameAr)
-                                CircularCategoryChip(
-                                    label = cat.nameAr,
-                                    icon = icon,
-                                    bgColor = bg,
-                                    selected = state.selectedCategoryId == cat.id,
-                                    onClick = { onFilter(cat.id, search) },
-                                    tag = "cat_${cat.id}",
+                            items(recentSearches, key = { "home_recent_$it" }) { term ->
+                                AssistChip(
+                                    onClick = {
+                                        search = term
+                                        onFilter(selectedRefCatId, term)
+                                    },
+                                    label = { Text(term, maxLines = 1) },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                    modifier = Modifier.minimumInteractiveComponentSize(),
+                                )
+                            }
+                            item(key = "home_clear_recent") {
+                                AssistChip(
+                                    onClick = { clearRecentSearches() },
+                                    label = { Text("مسح", color = WaselBrandColors.BrandOrange) },
+                                    modifier = Modifier.minimumInteractiveComponentSize(),
                                 )
                             }
                         }
@@ -467,92 +477,27 @@ fun WassallyCustomerHomeScreen(
                 }
             }
 
-            // === HERO PROMO BANNER ===
+            // === FOURTH ROW: Circular Pastel Category Filter Strip (side by side) ===
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .height(156.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { onFilter(null, "") },
-                ) {
-                    AsyncImage(
-                        model = CoreR.drawable.img_promo_burger,
-                        contentDescription = "عرض خاص",
-                        placeholder = promoPainter,
-                        error = promoPainter,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    // Subtle right-side gradient scrim for crisp Arabic readability in RTL
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color(0xFFDD4300).copy(alpha = 0.88f),
-                                        Color(0xFFF25C05).copy(alpha = 0.35f),
-                                        Color.Transparent,
-                                    ),
-                                ),
-                            ),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Surface(
-                            color = Color.White.copy(alpha = 0.2f),
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
-                        ) {
-                            Text(
-                                text = "عرض خاص",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                            )
-                        }
-                        Text(
-                            text = "خصم 30%",
-                            style = MaterialTheme.typography.displaySmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                        Text(
-                            text = "على طلبك الأول",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White.copy(alpha = 0.96f),
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Surface(
-                            color = Color.White,
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = "اطلب الآن",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = WaselBrandColors.BrandOrange,
-                                )
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = null,
-                                    tint = WaselBrandColors.BrandOrange,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    }
-                }
+                WaselCircularCategoryStrip(
+                    selectedCategoryId = selectedRefCatId,
+                    isRtl = true,
+                    onSelectCategory = { cat ->
+                        val nextCat = if (selectedRefCatId.equals(cat.id, ignoreCase = true)) null else cat.id
+                        selectedRefCatId = nextCat
+                        onFilter(nextCat, search)
+                    },
+                )
+            }
+
+            // === FIFTH ROW: Auto-Scrolling Discounts Carousel (يتحرك دون تمرير) ===
+            item {
+                WaselAutoPromoCarousel(
+                    onSelectCategory = { catId ->
+                        selectedRefCatId = catId
+                        onFilter(catId, search)
+                    },
+                )
             }
 
             // === ACTIVE ORDER QUICK-TRACK BANNER ===
@@ -608,7 +553,7 @@ fun WassallyCustomerHomeScreen(
                 }
             }
 
-            // === SECTION HEADER: المطاعم القريبة منك ===
+            // === SECTION HEADER: Dynamic per selected circular category ===
             item {
                 Row(
                     modifier = Modifier
@@ -619,12 +564,13 @@ fun WassallyCustomerHomeScreen(
                 ) {
                     Column {
                         Text(
-                            text = "المطاعم القريبة منك",
+                            text = sectionTitle,
                             style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
                             color = WaselBrandColors.Ink,
                         )
                         Text(
-                            text = "${shownStores.size} متجر متاح حولك",
+                            text = "${shownStores.size}+ متجر حولك",
                             style = MaterialTheme.typography.labelMedium,
                             color = WaselBrandColors.Muted,
                         )
@@ -668,7 +614,9 @@ fun WassallyCustomerHomeScreen(
                         index = idx,
                         isFavorite = store.id in favoriteIds,
                         onToggleFavorite = {
-                            favoriteIds = if (store.id in favoriteIds) favoriteIds - store.id else favoriteIds + store.id
+                            val updated = if (store.id in favoriteIds) favoriteIds - store.id else favoriteIds + store.id
+                            favoriteIds = updated
+                            favPrefs.edit().putStringSet("favorite_store_ids", updated).apply()
                         },
                         onClick = { onOpenStore(store) },
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -708,8 +656,9 @@ fun WassallyCustomerHomeScreen(
                     ) {
                         Box(contentAlignment = Alignment.TopEnd) {
                             Surface(
-                                color = Color.White,
+                                color = WaselBrandColors.SurfaceHighlight,
                                 shape = RoundedCornerShape(12.dp),
+                                shadowElevation = 3.dp,
                                 modifier = Modifier.size(44.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -728,26 +677,27 @@ fun WassallyCustomerHomeScreen(
                                     .background(WaselBrandColors.Ink)
                                     .padding(horizontal = 5.dp, vertical = 1.dp),
                             ) {
-                                Text("$cartCount", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("$cartCount", color = Color(0xFFFFFBF4), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         Column {
                             Text(
                                 text = "عرض السلة",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
+                                color = Color(0xFFFFFBF4),
                             )
                             Text(
                                 text = "$cartCount منتجات • ${GeoUtils.formatCurrency(cartTotal)}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.92f),
+                                color = Color(0xFFFFFBF4).copy(alpha = 0.92f),
                             )
                         }
                     }
 
                     Surface(
-                        color = Color.White,
+                        color = WaselBrandColors.SurfaceHighlight,
                         shape = RoundedCornerShape(999.dp),
+                        shadowElevation = 3.dp,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -836,15 +786,13 @@ private fun WassallyStoreCard(
     val fallbackRes = fallbackStoreImage(index, store.categoryId)
     val previewPainter = if (previewMode) painterResource(fallbackRes) else null
 
-    Card(
+    Wasel3DCard(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
             .testTag("store_card_${store.id}"),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Color(0xFFEEEEEE)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = RoundedCornerShape(20.dp),
+        elevation = 6.dp,
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier
@@ -870,7 +818,8 @@ private fun WassallyStoreCard(
                 // Heart icon top-end (left side in RTL)
                 Surface(
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.92f),
+                    color = WaselBrandColors.SurfaceHighlight.copy(alpha = 0.94f),
+                    shadowElevation = 3.dp,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
@@ -886,20 +835,27 @@ private fun WassallyStoreCard(
                         )
                     }
                 }
-                // Bottom pill badge
+                // Bottom pill badge matching reference ("خصم 20%" / "توصيل سريع" / "خصم 15%")
+                val badgeText = when {
+                    !store.isOpen -> "مغلق"
+                    index % 3 == 0 -> "خصم 20%"
+                    index % 3 == 1 -> "توصيل سريع"
+                    else -> "خصم 15%"
+                }
                 Surface(
-                    color = if (store.isOpen) Color.White.copy(alpha = 0.95f) else Color(0xFFFEECEC),
-                    shape = RoundedCornerShape(8.dp),
+                    color = if (store.isOpen) WaselBrandColors.SurfaceHighlight.copy(alpha = 0.96f) else Color(0xFFFEECEC),
+                    shape = RoundedCornerShape(999.dp),
+                    shadowElevation = 3.dp,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(6.dp),
                 ) {
                     Text(
-                        text = if (!store.isOpen) "مغلق" else if (store.featured == 1) "مميز" else "توصيل سريع",
+                        text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (!store.isOpen) WaselBrandColors.Danger else WaselBrandColors.BrandOrange,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        color = if (!store.isOpen) WaselBrandColors.Danger else WaselBrandColors.BrandOrangeDeep,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                     )
                 }
             }
@@ -993,7 +949,7 @@ private fun WassallyStoreCard(
                             )
                         }
                     }
-                    Surface(color = Color(0xFFF3F4F6), shape = RoundedCornerShape(8.dp)) {
+                    Surface(color = WaselBrandColors.SurfaceVariant, shape = RoundedCornerShape(8.dp), border = BorderStroke(0.75.dp, WaselBrandColors.Border)) {
                         Row(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1039,7 +995,7 @@ fun CustomerCategoriesGridTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(WaselBrandColors.Background),
+            .background(com.aistudio.wasel.core.ui.components.WaselWarmSurfaceBrush),
     ) {
         com.aistudio.wasel.core.ui.components.WaselGradientHeaderBar(
             title = "واصل - تطبيق العميل",
@@ -1050,14 +1006,14 @@ fun CustomerCategoriesGridTab(
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(span = { GridItemSpan(3) }) {
                 com.aistudio.wasel.core.ui.components.WaselSectionTitle(
                     title = "الأقسام التجارية",
-                    modifier = Modifier.padding(bottom = 6.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                 )
             }
             items(mergedCategories, key = { it.first }) { (id, nameAr, iconKey) ->
@@ -1065,6 +1021,8 @@ fun CustomerCategoriesGridTab(
                 com.aistudio.wasel.core.ui.components.GlossyOrangeCategoryCard(
                     label = nameAr,
                     icon = com.aistudio.wasel.core.ui.components.waselCategoryIconFor(iconKey),
+                    imageRes = com.aistudio.wasel.core.ui.components.waselCategoryDrawableRes(iconKey),
+                    compact = false,
                     selected = isSelected,
                     onClick = { onSelectCategory(id) },
                     modifier = Modifier.testTag("grid_cat_$id"),

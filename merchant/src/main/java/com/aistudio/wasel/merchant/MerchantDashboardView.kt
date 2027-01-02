@@ -38,10 +38,14 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +55,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +89,11 @@ import com.aistudio.wasel.core.model.OrderDto
 import com.aistudio.wasel.core.model.ProductDto
 import com.aistudio.wasel.core.ui.components.EmptyStateCard
 import com.aistudio.wasel.core.ui.components.ErrorBanner
+import com.aistudio.wasel.core.ui.components.StatusPill
+import com.aistudio.wasel.core.ui.components.Wasel3DCard
+import com.aistudio.wasel.core.ui.components.Wasel3DIconBadge
+import com.aistudio.wasel.core.ui.components.Wasel3DStatTile
+import com.aistudio.wasel.core.ui.components.WaselWarmSurfaceBrush
 import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 import com.aistudio.wasel.core.util.GeoUtils
 import java.util.Locale
@@ -96,15 +108,20 @@ private fun merchantFoodFallback(index: Int): Int = when (index % 3) {
 fun MerchantHomeDashboard(
     state: MerchantUiState,
     onRefresh: () -> Unit,
+    onSelectStore: (com.aistudio.wasel.core.model.StoreDto) -> Unit = {},
     onOpenOrders: () -> Unit,
     onOpenProducts: () -> Unit,
+    onOpenAddProduct: () -> Unit = onOpenProducts,
+    onOpenLowStock: () -> Unit = onOpenProducts,
     onOpenReports: () -> Unit,
     onToggleProductAvailable: (String, Boolean) -> Unit,
     onDismissError: () -> Unit,
 ) {
     val store = state.selectedStore
     val pendingCount = state.orders.count { it.status == "PENDING" }
+    val lowStockCount = state.products.count { it.stock <= 5 }
     val activeProductsCount = state.products.count { it.isAvailable }
+    var storeMenuExpanded by remember { mutableStateOf(false) }
     val todaySales = remember(state.orders, state.report) {
         val deliveredOrdersSum = state.orders.filter { it.status != "CANCELLED" }.sumOf { it.total }
         if (deliveredOrdersSum > 0.0) deliveredOrdersSum else state.report.grossSales
@@ -118,14 +135,17 @@ fun MerchantHomeDashboard(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(WaselBrandColors.Background),
+            .background(WaselWarmSurfaceBrush),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // === TOP STORE HEADER ===
         item {
             Surface(
-                color = Color.White,
+                color = WaselBrandColors.Surface,
+                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, WaselBrandColors.Border),
+                shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -154,46 +174,70 @@ fun MerchantHomeDashboard(
                         ) {
                             Icon(Icons.Rounded.Storefront, contentDescription = "المتجر", tint = Color.White, modifier = Modifier.size(24.dp))
                         }
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        Box {
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { if (state.stores.isNotEmpty()) storeMenuExpanded = true }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    .testTag("merchant_store_switcher"),
                             ) {
-                                Text(
-                                    text = store?.nameAr?.ifBlank { "متجري" } ?: (state.user?.name?.ifBlank { "لوحة التاجر" } ?: "لوحة التاجر"),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = WaselBrandColors.Ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Icon(
-                                    Icons.Rounded.Verified,
-                                    contentDescription = "موثق",
-                                    tint = WaselBrandColors.BrandOrange,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Icon(
-                                    Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = WaselBrandColors.Ink,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = store?.nameAr?.ifBlank { "متجري" } ?: (state.user?.name?.ifBlank { "لوحة التاجر" } ?: "لوحة التاجر"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = WaselBrandColors.Ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Icon(
+                                        Icons.Rounded.Verified,
+                                        contentDescription = "موثق",
+                                        tint = WaselBrandColors.BrandOrange,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    if (state.stores.size > 1) {
+                                        Icon(
+                                            Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = "تبديل المتجر",
+                                            tint = WaselBrandColors.Ink,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (store?.isOpen != false) WaselBrandColors.Success else WaselBrandColors.Danger),
+                                    )
+                                    Text(
+                                        text = if (store == null) "بانتظار إنشاء متجر" else if (store.isOpen) "متجرك • مفتوح الآن" else "متجرك • مغلق",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (store?.isOpen != false) WaselBrandColors.Success else WaselBrandColors.Danger,
+                                    )
+                                }
                             }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            DropdownMenu(
+                                expanded = storeMenuExpanded,
+                                onDismissRequest = { storeMenuExpanded = false },
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(if (store?.isOpen != false) WaselBrandColors.Success else WaselBrandColors.Danger),
-                                )
-                                Text(
-                                    text = if (store == null) "بانتظار إنشاء متجر" else if (store.isOpen) "متجرك • مفتوح الآن" else "متجرك • مغلق",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (store?.isOpen != false) WaselBrandColors.Success else WaselBrandColors.Danger,
-                                )
+                                state.stores.forEach { st ->
+                                    DropdownMenuItem(
+                                        text = { Text(st.nameAr, fontWeight = if (st.id == store?.id) FontWeight.Bold else FontWeight.Normal) },
+                                        onClick = {
+                                            onSelectStore(st)
+                                            storeMenuExpanded = false
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -201,8 +245,9 @@ fun MerchantHomeDashboard(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF6F6F8),
-                            border = BorderStroke(1.dp, Color(0xFFEEEEEE)),
+                            color = WaselBrandColors.SurfaceHighlight,
+                            shadowElevation = 3.dp,
+                            border = BorderStroke(1.dp, WaselBrandColors.Border),
                         ) {
                             IconButton(
                                 onClick = onOpenOrders,
@@ -223,8 +268,9 @@ fun MerchantHomeDashboard(
                         }
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF6F6F8),
-                            border = BorderStroke(1.dp, Color(0xFFEEEEEE)),
+                            color = WaselBrandColors.SurfaceHighlight,
+                            shadowElevation = 3.dp,
+                            border = BorderStroke(1.dp, WaselBrandColors.Border),
                         ) {
                             IconButton(
                                 onClick = onRefresh,
@@ -358,7 +404,7 @@ fun MerchantHomeDashboard(
                         label = "إضافة منتج",
                         icon = Icons.Rounded.Add,
                         filled = true,
-                        onClick = onOpenProducts,
+                        onClick = onOpenAddProduct,
                         tag = "quick_add_product",
                     )
                     QuickActionTile(
@@ -369,9 +415,10 @@ fun MerchantHomeDashboard(
                         tag = "quick_orders",
                     )
                     QuickActionTile(
-                        label = "إدارة المنتجات",
+                        label = "إدارة المخزون",
                         icon = Icons.Rounded.Inventory2,
-                        onClick = onOpenProducts,
+                        badgeCount = lowStockCount,
+                        onClick = if (lowStockCount > 0) onOpenLowStock else onOpenProducts,
                         tag = "quick_products",
                     )
                     QuickActionTile(
@@ -384,6 +431,43 @@ fun MerchantHomeDashboard(
             }
         }
 
+        if (lowStockCount > 0) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFFFFBEB),
+                    border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clickable(onClick = onOpenLowStock)
+                        .testTag("merchant_low_stock_alert"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color(0xFFB45309))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "تنبيه المخزون المنخفض",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF92400E),
+                            )
+                            Text(
+                                "يوجد $lowStockCount منتجات بكمية 5 أو أقل — اضغط للمراجعة",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFB45309),
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = Color(0xFFB45309))
+                    }
+                }
+            }
+        }
+
         // === SALES STATISTICS CHART CARD ===
         item {
             val series = analytics.dailySeries
@@ -391,13 +475,12 @@ fun MerchantHomeDashboard(
             val peakIdx = series.indices.maxByOrNull { series[it].grossSales } ?: 0
             val peakVal = series.getOrNull(peakIdx)?.grossSales ?: 0.0
 
-            Card(
+            Wasel3DCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFEEEEEE)),
+                shape = RoundedCornerShape(20.dp),
+                elevation = 6.dp,
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
@@ -407,8 +490,9 @@ fun MerchantHomeDashboard(
                     ) {
                         Text("إحصائيات المبيعات", style = MaterialTheme.typography.titleMedium, color = WaselBrandColors.Ink)
                         Surface(
-                            color = Color(0xFFF3F4F6),
+                            color = WaselBrandColors.BrandPeach,
                             shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, WaselBrandColors.Border),
                             modifier = Modifier.clickable(onClick = onOpenReports),
                         ) {
                             Row(
@@ -424,8 +508,9 @@ fun MerchantHomeDashboard(
 
                     if (peakVal > 0.0) {
                         Surface(
-                            color = Color.White,
+                            color = WaselBrandColors.SurfaceHighlight,
                             shape = RoundedCornerShape(10.dp),
+                            shadowElevation = 3.dp,
                             border = BorderStroke(1.dp, WaselBrandColors.BrandOrange.copy(alpha = 0.6f)),
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) {
@@ -574,11 +659,10 @@ private fun MerchantKpiCard(
     badge: String?,
     modifier: Modifier = Modifier,
 ) {
-    Card(
+    Wasel3DCard(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Color(0xFFEEEEEE)),
+        shape = RoundedCornerShape(18.dp),
+        elevation = 5.dp,
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
@@ -634,8 +718,9 @@ private fun QuickActionTile(
         Box(contentAlignment = Alignment.TopEnd) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = if (filled) WaselBrandColors.BrandOrange else Color.White,
-                border = if (filled) null else BorderStroke(1.5.dp, WaselBrandColors.BrandOrange.copy(alpha = 0.55f)),
+                color = if (filled) WaselBrandColors.BrandOrange else WaselBrandColors.SurfaceHighlight,
+                shadowElevation = if (filled) 6.dp else 4.dp,
+                border = if (filled) BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)) else BorderStroke(1.5.dp, WaselBrandColors.BrandOrange.copy(alpha = 0.55f)),
                 modifier = Modifier.size(58.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -696,11 +781,11 @@ private fun CompactMerchantOrderRow(order: OrderDto, onClick: () -> Unit, modifi
     val parsed = remember(order.itemsJson) { SalesAnalyticsEngine.parseOrderItems(order.itemsJson) }
     val headline = parsed.firstOrNull()?.let { "${it.qty}× ${it.name}" } ?: order.customerName
     val isNew = order.status == "PENDING"
-    Card(
-        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Color(0xFFEEEEEE)),
+    Wasel3DCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        elevation = 5.dp,
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -770,11 +855,10 @@ private fun CompactMerchantProductRow(
     val fallbackRes = merchantFoodFallback(index)
     val previewPainter = if (previewMode) painterResource(fallbackRes) else null
 
-    Card(
+    Wasel3DCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Color(0xFFEEEEEE)),
+        shape = RoundedCornerShape(18.dp),
+        elevation = 5.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -811,16 +895,13 @@ private fun CompactMerchantProductRow(
                 )
                 Text("المخزون: ${product.stock}", style = MaterialTheme.typography.labelSmall, color = WaselBrandColors.Muted)
             }
-            if (product.isAvailable) {
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "تعديل", tint = WaselBrandColors.Ink, modifier = Modifier.size(20.dp))
-                }
-            } else {
-                Switch(
-                    checked = product.isAvailable,
-                    onCheckedChange = { onToggleAvailable() },
-                    colors = SwitchDefaults.colors(checkedTrackColor = WaselBrandColors.BrandOrange),
-                )
+            Switch(
+                checked = product.isAvailable,
+                onCheckedChange = { onToggleAvailable() },
+                colors = SwitchDefaults.colors(checkedTrackColor = WaselBrandColors.BrandOrange),
+            )
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Rounded.Edit, contentDescription = "تعديل", tint = WaselBrandColors.Ink, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -828,33 +909,245 @@ private fun CompactMerchantProductRow(
 
 @Composable
 fun MerchantAccountTab(state: MerchantUiState, onLogout: () -> Unit) {
+    val store = state.selectedStore
+    val activeProductsCount = state.products.count { it.isAvailable }
+    val totalProductsCount = state.products.size
+    val pendingOrdersCount = state.orders.count { it.status in setOf("PENDING", "ACCEPTED", "PREPARING") }
+    val storeName = store?.nameAr.orEmpty().ifBlank { "متجرك على واصل" }
+    val ownerName = state.user?.name.orEmpty().ifBlank { "صاحب المتجر" }
+    val commissionLabel = if ((store?.commissionPercent ?: -1.0) >= 0.0) {
+        "${String.format(Locale.US, "%.1f", store?.commissionPercent ?: 0.0)}%"
+    } else {
+        "حسب خطة المنصة"
+    }
+    val deliveryTypeAr = when (store?.deliveryType?.uppercase()) {
+        "SELF", "MERCHANT" -> "توصيل ذاتي للمتجر"
+        else -> "توصيل عبر مندوبي واصل"
+    }
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(WaselBrandColors.Background),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(WaselWarmSurfaceBrush),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // 3D Store Identity Header Card
         item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFEEEEEE)),
+            Wasel3DCard(
+                shape = RoundedCornerShape(22.dp),
+                elevation = 8.dp,
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(state.user?.name.orEmpty(), style = MaterialTheme.typography.titleLarge)
-                    Text(state.user?.email.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = WaselBrandColors.Muted)
-                    Text(state.selectedStore?.nameAr.orEmpty(), style = MaterialTheme.typography.labelLarge, color = WaselBrandColors.BrandOrange)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Wasel3DIconBadge(
+                            icon = Icons.Rounded.Storefront,
+                            contentDescription = storeName,
+                            accentColor = WaselBrandColors.BrandOrange,
+                            size = 60.dp,
+                            iconSize = 30.dp,
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = storeName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = WaselBrandColors.Ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (store?.status == "APPROVED") {
+                                    Icon(
+                                        Icons.Rounded.Verified,
+                                        contentDescription = "متجر موثق",
+                                        tint = WaselBrandColors.VerifiedBlue,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "المالك: $ownerName",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WaselBrandColors.Muted,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = state.user?.email.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WaselBrandColors.Muted,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatusPill(store?.status ?: "PENDING")
+                        Surface(
+                            color = if (store?.isOpen == true) WaselBrandColors.SuccessContainer else WaselBrandColors.WarningContainer,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (store?.isOpen == true) WaselBrandColors.Success.copy(alpha = 0.45f) else WaselBrandColors.Warning.copy(alpha = 0.45f),
+                            ),
+                        ) {
+                            Text(
+                                text = if (store?.isOpen == true) "المتجر مفتوح الآن" else "المتجر مغلق حالياً",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (store?.isOpen == true) WaselBrandColors.Success else WaselBrandColors.Warning,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                        Surface(
+                            color = WaselBrandColors.BrandPeach,
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = "حساب تاجر",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WaselBrandColors.BrandOrangeDeep,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
-        item { FirebaseSyncCard(role = "MERCHANT") }
+
+        // 3D Merchant KPIs Grid
         item {
-            OutlinedButton(
-                onClick = onLogout,
-                modifier = Modifier.fillMaxWidth().testTag("merchant_logout_button"),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "تسجيل الخروج")
-                Text("  تسجيل الخروج")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Wasel3DStatTile(
+                    label = "المنتجات النشطة",
+                    value = "$activeProductsCount",
+                    icon = Icons.Rounded.Inventory2,
+                    accentColor = WaselBrandColors.BrandOrange,
+                    subtitle = "من أصل $totalProductsCount منتج",
+                    modifier = Modifier.weight(1f),
+                )
+                Wasel3DStatTile(
+                    label = "طلبات المتجر",
+                    value = "${state.orders.size}",
+                    icon = Icons.Rounded.ShoppingBag,
+                    accentColor = WaselBrandColors.Teal,
+                    subtitle = "$pendingOrdersCount قيد التجهيز",
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Wasel3DStatTile(
+                    label = "تقييم المتجر",
+                    value = String.format(Locale.US, "%.1f ★", store?.ratingAvg ?: 0.0),
+                    icon = Icons.Rounded.Star,
+                    accentColor = WaselBrandColors.Warning,
+                    subtitle = "${store?.ratingCount ?: 0} تقييم",
+                    modifier = Modifier.weight(1f),
+                )
+                Wasel3DStatTile(
+                    label = "صافي المبيعات",
+                    value = GeoUtils.formatCurrency(state.report.netEarnings),
+                    icon = Icons.Rounded.Payments,
+                    accentColor = WaselBrandColors.Success,
+                    subtitle = "${state.report.deliveredOrders} طلب مسلم",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        // 3D Store Details & Financial Card
+        item {
+            Wasel3DCard(shape = RoundedCornerShape(20.dp), elevation = 5.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Wasel3DIconBadge(
+                            icon = Icons.Rounded.BarChart,
+                            accentColor = WaselBrandColors.BrandOrange,
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                        )
+                        Text(
+                            "بيانات المتجر والإعدادات التجارية",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = WaselBrandColors.Ink,
+                        )
+                    }
+                    MerchantInfoRow("عنوان المتجر", store?.address.orEmpty().ifBlank { "غير محدد" })
+                    MerchantInfoRow("هاتف المتجر", store?.phone.orEmpty().ifBlank { state.user?.phone.orEmpty().ifBlank { "—" } })
+                    MerchantInfoRow("ساعات العمل", store?.openHours.orEmpty().ifBlank { "09:00 - 23:00" })
+                    MerchantInfoRow("نوع التوصيل", deliveryTypeAr)
+                    MerchantInfoRow("الحد الأدنى للطلب", GeoUtils.formatCurrency(store?.minOrder ?: 0.0))
+                    MerchantInfoRow("نسبة العمولة", commissionLabel)
+                    MerchantInfoRow("إجمالي المبيعات", GeoUtils.formatCurrency(state.report.grossSales))
+                }
+            }
+        }
+
+        item { FirebaseSyncCard(role = "MERCHANT") }
+
+        item {
+            Wasel3DCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("merchant_logout_button"),
+                shape = RoundedCornerShape(16.dp),
+                elevation = 4.dp,
+                topColor = Color(0xFFFFF0EE),
+                bottomColor = Color(0xFFF5D8D3),
+                onClick = onLogout,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "تسجيل الخروج", tint = WaselBrandColors.Danger)
+                    Text("  تسجيل الخروج", color = WaselBrandColors.Danger, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MerchantInfoRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = WaselBrandColors.Muted)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = WaselBrandColors.Ink,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

@@ -98,7 +98,11 @@ fun DriverAvailableTab(
                             .fillMaxWidth()
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(WaselBrandColors.DriverPrimary, Color(0xFF14B8A6)),
+                                    listOf(
+                                        WaselBrandColors.BrandOrangeDeep,
+                                        WaselBrandColors.BrandOrange,
+                                        WaselBrandColors.BrandOrangeBright,
+                                    ),
                                 ),
                             )
                             .padding(16.dp),
@@ -241,6 +245,8 @@ fun DriverAvailableTab(
 @Composable
 fun DriverActiveTab(
     orders: List<OrderDto>,
+    arrivedOrderIds: Set<String> = emptySet(),
+    onArrivedAtStore: (String) -> Unit = {},
     onPushLocation: (Double, Double, String) -> Unit,
     onPickup: (String) -> Unit,
     onOnTheWay: (String) -> Unit,
@@ -463,10 +469,35 @@ fun DriverActiveTab(
                         }
 
                         when (order.status) {
-                            "DRIVER_ASSIGNED" -> Button(
-                                onClick = { onPickup(order.id) },
-                                modifier = Modifier.fillMaxWidth().testTag("pickup_order_${order.id}"),
-                            ) { Text("تأكيد الاستلام من المتجر") }
+                            "DRIVER_ASSIGNED" -> {
+                                val arrived = order.id in arrivedOrderIds
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (!arrived) {
+                                        OutlinedButton(
+                                            onClick = { onArrivedAtStore(order.id) },
+                                            modifier = Modifier.fillMaxWidth().testTag("arrived_store_${order.id}"),
+                                        ) { Text("تأكيد الوصول للمتجر") }
+                                    } else {
+                                        Surface(
+                                            color = WaselBrandColors.SuccessContainer,
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Text(
+                                                "تم إبلاغ المتجر والعميل بوصولك ✓",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = WaselBrandColors.Success,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            )
+                                        }
+                                    }
+                                    Button(
+                                        onClick = { onPickup(order.id) },
+                                        modifier = Modifier.fillMaxWidth().testTag("pickup_order_${order.id}"),
+                                    ) { Text("تأكيد الاستلام من المتجر") }
+                                }
+                            }
                             "PICKED_UP" -> Button(
                                 onClick = { onOnTheWay(order.id) },
                                 modifier = Modifier.fillMaxWidth().testTag("on_the_way_${order.id}"),
@@ -486,11 +517,96 @@ fun DriverActiveTab(
 @Composable
 fun DriverEarningsTab(
     state: DriverUiState,
+    onRequestPayout: (amount: Double, account: String, note: String) -> Unit = { _, _, _ -> },
     onLogout: () -> Unit,
 ) {
     val summary = state.earnings.summary
+    var periodFilter by remember { mutableIntStateOf(0) } // 0 الكل, 1 اليوم, 2 الأسبوع, 3 الشهر
+    var showPayoutDialog by remember { mutableStateOf(false) }
+
+    val now = System.currentTimeMillis()
+    val filteredEntries = remember(state.earnings.entries, periodFilter) {
+        when (periodFilter) {
+            1 -> state.earnings.entries.filter { it.createdAt >= now - 86_400_000L }
+            2 -> state.earnings.entries.filter { it.createdAt >= now - 7L * 86_400_000L }
+            3 -> state.earnings.entries.filter { it.createdAt >= now - 30L * 86_400_000L }
+            else -> state.earnings.entries
+        }
+    }
+    val periodEarnings = remember(filteredEntries) { filteredEntries.sumOf { it.driverPayout } }
+    val periodCollected = remember(filteredEntries) { filteredEntries.sumOf { it.totalCollected } }
+    val pendingPayoutSum = remember(state.payouts) {
+        state.payouts.filter { it.status in setOf("PENDING", "APPROVED") }.sumOf { it.amount }
+    }
+    val withdrawable = (summary.unsettledBalance - pendingPayoutSum).coerceAtLeast(0.0)
+
     val dailyPoints = remember(state.earnings.entries) {
         SalesAnalyticsEngine.computeDriverDailyEarnings(state.earnings.entries)
+    }
+
+    if (showPayoutDialog) {
+        var amountText by remember { mutableStateOf(if (withdrawable > 0) String.format(java.util.Locale.US, "%.2f", withdrawable) else "") }
+        var accountText by remember { mutableStateOf(state.profile?.payoutAccount.orEmpty()) }
+        var noteText by remember { mutableStateOf("") }
+        var localErr by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showPayoutDialog = false },
+            title = { Text("طلب سحب الأرباح", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "المتاح للسحب الآن: ${GeoUtils.formatCurrency(withdrawable)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = WaselBrandColors.BrandOrange,
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it; localErr = null },
+                        label = { Text("المبلغ المطلوب") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("payout_amount_input"),
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = accountText,
+                        onValueChange = { accountText = it; localErr = null },
+                        label = { Text("حساب التحويل / المحفظة / IBAN") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("payout_account_input"),
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = noteText,
+                        onValueChange = { noteText = it },
+                        label = { Text("ملاحظات (اختياري)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    localErr?.let {
+                        Text(it, color = WaselBrandColors.Danger, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val amt = amountText.toDoubleOrNull() ?: 0.0
+                        when {
+                            amt <= 0.0 -> localErr = "أدخل مبلغاً صحيحاً أكبر من صفر."
+                            amt > withdrawable -> localErr = "المبلغ يتجاوز الرصيد المتاح للسحب."
+                            accountText.trim().length < 4 -> localErr = "أدخل بيانات حساب التحويل أو المحفظة."
+                            else -> {
+                                onRequestPayout(amt, accountText.trim(), noteText.trim())
+                                showPayoutDialog = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("submit_payout_button"),
+                ) { Text("إرسال الطلب") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPayoutDialog = false }) { Text("إلغاء") }
+            },
+        )
     }
 
     LazyColumn(
@@ -499,18 +615,55 @@ fun DriverEarningsTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                MetricCard("التوصيلات", "${summary.completedDeliveries}", modifier = Modifier.weight(1f))
-                MetricCard("إجمالي الأرباح", GeoUtils.formatCurrency(summary.totalEarnings), WaselBrandColors.Success, modifier = Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf("الكل", "اليوم", "الأسبوع", "الشهر").forEachIndexed { idx, label ->
+                    FilterChip(
+                        selected = periodFilter == idx,
+                        onClick = { periodFilter = idx },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("driver_earnings_period_$idx"),
+                    )
+                }
             }
         }
         item {
-            MetricCard(
-                "الرصيد غير المسوّى",
-                GeoUtils.formatCurrency(summary.unsettledBalance),
-                WaselBrandColors.Warning,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricCard("التوصيلات", "${filteredEntries.size}", modifier = Modifier.weight(1f))
+                MetricCard("أرباح الفترة", GeoUtils.formatCurrency(periodEarnings), WaselBrandColors.Success, modifier = Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricCard("إجمالي التحصيل", GeoUtils.formatCurrency(periodCollected), WaselBrandColors.BrandOrange, modifier = Modifier.weight(1f))
+                MetricCard("متاح للسحب", GeoUtils.formatCurrency(withdrawable), WaselBrandColors.Warning, modifier = Modifier.weight(1f))
+            }
+        }
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("إجمالي المستحقات غير المسوّاة", style = MaterialTheme.typography.bodyMedium)
+                        Text(GeoUtils.formatCurrency(summary.unsettledBalance), fontWeight = FontWeight.Bold)
+                    }
+                    if (pendingPayoutSum > 0) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("طلبات سحب قيد المعالجة", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("-${GeoUtils.formatCurrency(pendingPayoutSum)}", color = WaselBrandColors.Warning, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Button(
+                        onClick = { showPayoutDialog = true },
+                        enabled = withdrawable > 0.0,
+                        modifier = Modifier.fillMaxWidth().testTag("open_payout_dialog_button"),
+                    ) {
+                        Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null)
+                        Text("  طلب سحب الأرباح")
+                    }
+                }
+            }
         }
         item {
             RevenueBarChartCard(
@@ -518,21 +671,62 @@ fun DriverEarningsTab(
                 subtitle = "اضغط على أي يوم لعرض صافي أرباحك",
                 points = dailyPoints,
                 metric = RevenueMetric.NET,
-                accentColor = WaselBrandColors.DriverPrimary,
+                accentColor = WaselBrandColors.BrandOrange,
             )
         }
-        item { Text("سجل التوصيلات", style = MaterialTheme.typography.titleMedium) }
-        if (state.earnings.entries.isEmpty()) {
+        if (state.payouts.isNotEmpty()) {
+            item { Text("سجل التحويلات وطلبات السحب (${state.payouts.size})", style = MaterialTheme.typography.titleMedium) }
+            items(state.payouts, key = { it.id }) { payout ->
+                Card(
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
+                            Text(payout.payoutAccount, style = MaterialTheme.typography.labelLarge)
+                            if (payout.note.isNotBlank()) {
+                                Text(payout.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(
+                                GeoUtils.payoutStatusLabelAr(payout.status),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = when (payout.status) {
+                                    "PAID" -> WaselBrandColors.Success
+                                    "REJECTED" -> WaselBrandColors.Danger
+                                    else -> WaselBrandColors.Warning
+                                },
+                            )
+                        }
+                        Text(
+                            GeoUtils.formatCurrency(payout.amount),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = WaselBrandColors.BrandOrange,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+            }
+        }
+        item { Text("سجل التوصيلات (${filteredEntries.size})", style = MaterialTheme.typography.titleMedium) }
+        if (filteredEntries.isEmpty()) {
             item {
                 EmptyStateCard(
-                    title = "لا توجد أرباح مسجلة بعد",
+                    title = "لا توجد أرباح مسجلة في هذه الفترة",
                     subtitle = "ستُضاف مستحقاتك تلقائياً بعد كل توصيلة مكتملة.",
                     icon = Icons.Rounded.AccountBalanceWallet,
                 )
             }
         } else {
-            items(state.earnings.entries, key = { it.id }) { entry ->
-                Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+            items(filteredEntries, key = { it.id }) { entry ->
+                Card(
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -542,7 +736,7 @@ fun DriverEarningsTab(
                             Text("طلب #${entry.orderId}", style = MaterialTheme.typography.labelLarge)
                             Text("تحصيل: ${GeoUtils.formatCurrency(entry.totalCollected)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Surface(
-                                color = if (entry.status == "SETTLED") Color(0xFFE7F7ED) else Color(0xFFFFF4E5),
+                                color = if (entry.status == "SETTLED") WaselBrandColors.SuccessContainer else WaselBrandColors.WarningContainer,
                                 shape = RoundedCornerShape(999.dp),
                             ) {
                                 Text(

@@ -94,6 +94,11 @@ import com.aistudio.wasel.core.model.OrderDto
 import com.aistudio.wasel.core.ui.components.EmptyStateCard
 import com.aistudio.wasel.core.ui.components.ErrorBanner
 import com.aistudio.wasel.core.ui.components.StatusPill
+import com.aistudio.wasel.core.ui.components.Wasel3DCard
+import com.aistudio.wasel.core.ui.components.Wasel3DIconBadge
+import com.aistudio.wasel.core.ui.components.Wasel3DStatTile
+import com.aistudio.wasel.core.ui.components.WaselWarmSurfaceBrush
+import com.aistudio.wasel.core.ui.components.wasel3DCard
 import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 import com.aistudio.wasel.core.util.GeoUtils
 import java.util.Locale
@@ -144,6 +149,70 @@ fun DriverHomeDashboard(
     val avgPayout = remember(state.earnings.entries) {
         if (state.earnings.entries.isEmpty()) 0.0 else state.earnings.entries.map { it.driverPayout }.average()
     }
+    val todayStats = remember(state.earnings.entries, state.assignedOrders) {
+        val now = System.currentTimeMillis()
+        val cal = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val todayStart = cal.timeInMillis
+        val yesterdayStart = todayStart - 86_400_000L
+        val todayEarn = state.earnings.entries.filter { it.createdAt >= todayStart }.sumOf { it.driverPayout }
+        val yestEarn = state.earnings.entries.filter { it.createdAt in yesterdayStart until todayStart }.sumOf { it.driverPayout }
+        val pctVsYest = if (yestEarn > 0.0) (((todayEarn - yestEarn) / yestEarn) * 100.0).toInt() else null
+        val totalKm = state.assignedOrders
+            .filter { it.status == "DELIVERED" || it.status in setOf("PICKED_UP", "ON_THE_WAY") }
+            .sumOf { GeoUtils.distanceKm(it.storeLat, it.storeLng, it.customerLat, it.customerLng) }
+        val activeSpanHours = run {
+            val todayTimestamps = state.earnings.entries.filter { it.createdAt >= todayStart }.map { it.createdAt }
+            if (todayTimestamps.size >= 2) {
+                ((todayTimestamps.max() - todayTimestamps.min()) / 3_600_000.0).coerceAtLeast(1.0)
+            } else if (todayTimestamps.isNotEmpty() || state.profile?.availabilityStatus == "AVAILABLE") {
+                1.0
+            } else 0.0
+        }
+        val earnPerHour = if (activeSpanHours > 0.0) todayEarn / activeSpanHours else 0.0
+        listOf(todayEarn, pctVsYest, totalKm, activeSpanHours, earnPerHour)
+    }
+    val todayEarnings = todayStats[0] as Double
+    val pctVsYesterday = todayStats[1] as Int?
+    val totalDistanceKm = todayStats[2] as Double
+    val workHours = todayStats[3] as Double
+    val avgPerHour = todayStats[4] as Double
+    var detailOrder by remember { mutableStateOf<OrderDto?>(null) }
+
+    detailOrder?.let { d ->
+        val pickupDist = if (GeoUtils.hasValidCoord(profile?.lastLat ?: 0.0, profile?.lastLng ?: 0.0)) {
+            GeoUtils.distanceKm(profile!!.lastLat, profile.lastLng, d.storeLat, d.storeLng)
+        } else 0.0
+        val tripDist = GeoUtils.distanceKm(d.storeLat, d.storeLng, d.customerLat, d.customerLng)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { detailOrder = null },
+            title = { Text("تفاصيل الطلب #${d.id.takeLast(6)}", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("المتجر: ${d.storeName}", fontWeight = FontWeight.Bold)
+                    Text("العميل: ${d.customerName}")
+                    Text("العنوان: ${d.deliveryAddress}")
+                    if (pickupDist > 0.0) Text("المسافة للمتجر: ${String.format(Locale.US, "%.1f", pickupDist)} كم")
+                    if (tripDist > 0.0) Text("مسافة التوصيل: ${String.format(Locale.US, "%.1f", tripDist)} كم")
+                    Text("أجرة التوصيل: ${GeoUtils.formatCurrency(d.driverPayout)}", color = WaselBrandColors.BrandOrange, fontWeight = FontWeight.Bold)
+                    Text("الدفع: ${if (d.paymentStatus == "PAID") "مدفوع مسبقاً" else "نقدي عند الاستلام • ${GeoUtils.formatCurrency(d.total)}"}")
+                    if (d.notes.isNotBlank()) Text("ملاحظات: ${d.notes}", color = WaselBrandColors.Muted)
+                }
+            },
+            confirmButton = {
+                Button(onClick = { onClaimOrder(d.id); detailOrder = null }) { Text("قبول الطلب") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { detailOrder = null }) { Text("إغلاق") }
+            },
+        )
+    }
+
     val driverName = profile?.name.orEmpty().ifBlank { state.user?.name.orEmpty().ifBlank { "كابتن التوصيل" } }
     val driverCode = profile?.vehiclePlate.orEmpty().ifBlank {
         profile?.userId.orEmpty().takeLast(4).ifBlank { state.user?.id.orEmpty().takeLast(4) }
@@ -196,6 +265,34 @@ fun DriverHomeDashboard(
                 avgPayout = avgPayout,
                 onToggleAvailability = onToggleAvailability,
             )
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DriverMiniKpiCard(
+                    label = "أرباح اليوم",
+                    value = GeoUtils.formatCurrency(if (todayEarnings > 0) todayEarnings else state.earnings.summary.totalEarnings),
+                    sub = pctVsYesterday?.let { "${if (it >= 0) "+" else ""}$it% عن أمس" } ?: "مجموع الحساب",
+                    modifier = Modifier.weight(1f),
+                )
+                DriverMiniKpiCard(
+                    label = "المسافة الكلية",
+                    value = "${String.format(Locale.US, "%.1f", totalDistanceKm)} كم",
+                    sub = "${state.earnings.summary.completedDeliveries} توصيلة",
+                    modifier = Modifier.weight(1f),
+                )
+                DriverMiniKpiCard(
+                    label = "المعدل/ساعة",
+                    value = GeoUtils.formatCurrency(avgPerHour),
+                    sub = "${String.format(Locale.US, "%.1f", workHours)} س عمل",
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
 
         item {
@@ -277,7 +374,11 @@ fun DriverHomeDashboard(
             }
         } else {
             itemsIndexed(visibleAvailable, key = { _, o -> o.id }) { index, order ->
-                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clickable { detailOrder = order },
+                ) {
                     if (index == 0) {
                         FeaturedAvailableOrderCard(
                             order = order,
@@ -309,7 +410,13 @@ private fun DriverTopHeader(
     onBellClick: () -> Unit,
     onRefreshClick: () -> Unit,
 ) {
-    Surface(color = Color.White, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        color = WaselBrandColors.Surface,
+        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, WaselBrandColors.Border),
+        shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -514,8 +621,9 @@ private fun DriverStatusStrip(
     onToggleAvailability: (Boolean) -> Unit,
 ) {
     Surface(
-        color = Color.White,
-        shadowElevation = 2.dp,
+        color = WaselBrandColors.Surface,
+        shadowElevation = 5.dp,
+        border = BorderStroke(1.dp, WaselBrandColors.Border),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -584,6 +692,29 @@ private fun DriverStatusStrip(
 }
 
 @Composable
+private fun DriverMiniKpiCard(
+    label: String,
+    value: String,
+    sub: String,
+    modifier: Modifier = Modifier,
+) {
+    Wasel3DCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        elevation = 4.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = WaselBrandColors.Muted, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = WaselBrandColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.labelSmall, color = WaselBrandColors.BrandOrange, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
 private fun DriverEmbeddedRouteMap(
     order: OrderDto?,
     driverLat: Double,
@@ -591,6 +722,7 @@ private fun DriverEmbeddedRouteMap(
 ) {
     val context = LocalContext.current
     var zoom by remember { mutableIntStateOf(14) }
+    var mapLayer by remember { mutableIntStateOf(0) } // 0 قياسي, 1 تضاريس, 2 خفيف
     val storeLat = order?.storeLat ?: 0.0
     val storeLng = order?.storeLng ?: 0.0
     val custLat = order?.customerLat ?: 0.0
@@ -619,7 +751,16 @@ private fun DriverEmbeddedRouteMap(
     val tileX = floor((centerLng + 180.0) / 360.0 * n).toInt().coerceIn(0, (1 shl zoom) - 1)
     val latRad = Math.toRadians(centerLat.coerceIn(-85.0, 85.0))
     val tileY = floor((1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n).toInt().coerceIn(0, (1 shl zoom) - 1)
-    val tileUrl = "https://tile.openstreetmap.org/$zoom/$tileX/$tileY.png"
+    val tileUrl = when (mapLayer) {
+        1 -> "https://tile.opentopomap.org/$zoom/$tileX/$tileY.png"
+        2 -> "https://basemaps.cartocdn.com/light_all/$zoom/$tileX/$tileY.png"
+        else -> "https://tile.openstreetmap.org/$zoom/$tileX/$tileY.png"
+    }
+    val layerLabel = when (mapLayer) {
+        1 -> "تضاريس"
+        2 -> "خفيف"
+        else -> "قياسي"
+    }
 
     val distKm = if (hasStore && hasCustomer) GeoUtils.distanceKm(storeLat, storeLng, custLat, custLng) else 0.0
     val pickupKm = if (hasDriver && hasStore) GeoUtils.distanceKm(effDrvLat, effDrvLng, storeLat, storeLng) else 0.0
@@ -729,28 +870,45 @@ private fun DriverEmbeddedRouteMap(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Surface(shape = CircleShape, color = Color.White, shadowElevation = 3.dp) {
+            Surface(shape = CircleShape, color = WaselBrandColors.SurfaceHighlight, shadowElevation = 5.dp, border = BorderStroke(1.dp, WaselBrandColors.Border)) {
                 IconButton(onClick = { zoom = 14 }, modifier = Modifier.testTag("driver_map_recenter")) {
                     Icon(Icons.Rounded.MyLocation, contentDescription = "توسيط الموقع", tint = WaselBrandColors.BrandOrange, modifier = Modifier.size(20.dp))
                 }
             }
-            Surface(shape = CircleShape, color = Color.White, shadowElevation = 3.dp) {
+            Surface(shape = CircleShape, color = WaselBrandColors.SurfaceHighlight, shadowElevation = 5.dp, border = BorderStroke(1.dp, WaselBrandColors.Border)) {
                 IconButton(onClick = { zoom = (zoom + 1).coerceAtMost(18) }) {
                     Icon(Icons.Rounded.Add, contentDescription = "تكبير", tint = WaselBrandColors.Ink, modifier = Modifier.size(20.dp))
                 }
             }
-            Surface(shape = CircleShape, color = Color.White, shadowElevation = 3.dp) {
+            Surface(shape = CircleShape, color = WaselBrandColors.SurfaceHighlight, shadowElevation = 5.dp, border = BorderStroke(1.dp, WaselBrandColors.Border)) {
                 IconButton(onClick = { zoom = (zoom - 1).coerceAtLeast(10) }) {
                     Icon(Icons.Rounded.Remove, contentDescription = "تصغير", tint = WaselBrandColors.Ink, modifier = Modifier.size(20.dp))
                 }
+            }
+            Surface(
+                onClick = { mapLayer = (mapLayer + 1) % 3 },
+                shape = RoundedCornerShape(999.dp),
+                color = WaselBrandColors.SurfaceHighlight,
+                shadowElevation = 5.dp,
+                border = BorderStroke(1.dp, WaselBrandColors.Border),
+                modifier = Modifier.testTag("driver_map_layer_switch"),
+            ) {
+                Text(
+                    text = layerLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = WaselBrandColors.BrandOrange,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                )
             }
         }
 
         // Floating ETA & route pill
         Surface(
-            color = Color.White,
+            color = WaselBrandColors.SurfaceHighlight,
             shape = RoundedCornerShape(14.dp),
-            shadowElevation = 4.dp,
+            shadowElevation = 6.dp,
+            border = BorderStroke(1.dp, WaselBrandColors.Border),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(12.dp)
@@ -799,10 +957,11 @@ private fun FeaturedAvailableOrderCard(
     } else 0.0
     val tripKm = GeoUtils.distanceKm(order.storeLat, order.storeLng, order.customerLat, order.customerLng)
 
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.5.dp, WaselBrandColors.BrandOrange),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+    Wasel3DCard(
+        shape = RoundedCornerShape(20.dp),
+        elevation = 7.dp,
+        topColor = Color(0xFFFFF8EC),
+        bottomColor = Color(0xFFEDD8B8),
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -894,7 +1053,7 @@ private fun FeaturedAvailableOrderCard(
                         modifier = Modifier
                             .size(24.dp)
                             .clip(CircleShape)
-                            .background(Color.White),
+                            .background(WaselBrandColors.SurfaceHighlight),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -940,10 +1099,9 @@ private fun SecondaryAvailableOrderCard(
     } else 0.0
     val tripKm = GeoUtils.distanceKm(order.storeLat, order.storeLng, order.customerLat, order.customerLng)
 
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, WaselBrandColors.Border),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+    Wasel3DCard(
+        shape = RoundedCornerShape(18.dp),
+        elevation = 5.dp,
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -952,7 +1110,7 @@ private fun SecondaryAvailableOrderCard(
                 verticalAlignment = Alignment.Top,
             ) {
                 Surface(
-                    color = Color.White,
+                    color = WaselBrandColors.BrandPeach,
                     shape = RoundedCornerShape(999.dp),
                     border = BorderStroke(1.dp, WaselBrandColors.BrandOrange.copy(alpha = 0.55f)),
                 ) {
@@ -1066,63 +1224,229 @@ fun DriverAccountTab(
 ) {
     val profile = state.profile
     val name = profile?.name.orEmpty().ifBlank { state.user?.name.orEmpty().ifBlank { "كابتن التوصيل" } }
+    val isAvailable = profile?.availabilityStatus?.uppercase() == "AVAILABLE"
+    val completed = state.earnings.summary.completedDeliveries
+    val totalEarnings = state.earnings.summary.totalEarnings
+    val unsettled = state.earnings.summary.unsettledBalance
+    val activeCount = state.assignedOrders.count { it.status !in setOf("DELIVERED", "CANCELLED") }
+    val estKm = state.assignedOrders.sumOf { ord ->
+        if (GeoUtils.hasValidCoord(ord.storeLat, ord.storeLng) && GeoUtils.hasValidCoord(ord.customerLat, ord.customerLng)) {
+            GeoUtils.distanceKm(ord.storeLat, ord.storeLng, ord.customerLat, ord.customerLng)
+        } else {
+            0.0
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(WaselBrandColors.Background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 100.dp),
+            .background(WaselWarmSurfaceBrush),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // 3D Driver Profile Hero Card
         item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, WaselBrandColors.Border),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+            Wasel3DCard(
+                shape = RoundedCornerShape(22.dp),
+                elevation = 8.dp,
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(WaselBrandColors.BrandPeach),
+                                .size(62.dp)
+                                .wasel3DCard(
+                                    shape = CircleShape,
+                                    elevation = 5.dp,
+                                    topColor = Color(0xFFFF962E),
+                                    bottomColor = WaselBrandColors.BrandOrangeDeep,
+                                    borderTop = Color.White.copy(alpha = 0.7f),
+                                    borderBottom = Color(0xFF9C3200),
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = name.firstOrNull()?.toString() ?: "ك",
                                 style = MaterialTheme.typography.headlineSmall,
-                                color = WaselBrandColors.BrandOrange,
+                                color = Color(0xFFFFFBF4),
+                                fontWeight = FontWeight.ExtraBold,
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                            Text(state.user?.email.orEmpty(), style = MaterialTheme.typography.labelMedium, color = WaselBrandColors.Muted)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                name,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = WaselBrandColors.Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                state.user?.email.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WaselBrandColors.Muted,
+                            )
+                            if (!profile?.phone.isNullOrBlank() || !state.user?.phone.isNullOrBlank()) {
+                                Text(
+                                    profile?.phone.orEmpty().ifBlank { state.user?.phone.orEmpty() },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = WaselBrandColors.BrandOrangeDeep,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
-                        StatusPill(profile?.approvalStatus ?: "PENDING")
                     }
-                    HorizontalDivider(color = WaselBrandColors.Border)
-                    AccountInfoRow("الهاتف", profile?.phone.orEmpty().ifBlank { state.user?.phone.orEmpty() })
-                    AccountInfoRow("المركبة", "${profile?.vehicleType.orEmpty()} • ${profile?.vehiclePlate.orEmpty()}")
-                    AccountInfoRow("حساب الصرف", profile?.payoutAccount.orEmpty().ifBlank { "غير محدد" })
-                    AccountInfoRow("التوصيلات المكتملة", "${state.earnings.summary.completedDeliveries}")
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatusPill(profile?.approvalStatus ?: "PENDING")
+                        Surface(
+                            color = if (isAvailable) WaselBrandColors.SuccessContainer else WaselBrandColors.WarningContainer,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isAvailable) WaselBrandColors.Success.copy(alpha = 0.45f) else WaselBrandColors.Warning.copy(alpha = 0.45f),
+                            ),
+                        ) {
+                            Text(
+                                text = if (isAvailable) "متاح للتوصيل" else "غير متاح الآن",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isAvailable) WaselBrandColors.Success else WaselBrandColors.Warning,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                        Surface(
+                            color = WaselBrandColors.BrandPeach,
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = "حساب مندوب",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WaselBrandColors.BrandOrangeDeep,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
+
+        // 3D Driver KPIs Grid
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Wasel3DStatTile(
+                    label = "التوصيلات المكتملة",
+                    value = "$completed",
+                    icon = Icons.Rounded.DeliveryDining,
+                    accentColor = WaselBrandColors.BrandOrange,
+                    subtitle = "$activeCount مهمة حالية",
+                    modifier = Modifier.weight(1f),
+                )
+                Wasel3DStatTile(
+                    label = "المسافة المسجلة",
+                    value = "${String.format(Locale.US, "%.1f", estKm)} كم",
+                    icon = Icons.AutoMirrored.Rounded.DirectionsBike,
+                    accentColor = WaselBrandColors.Teal,
+                    subtitle = "رحلات التوصيل",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Wasel3DStatTile(
+                    label = "إجمالي الأرباح",
+                    value = GeoUtils.formatCurrency(totalEarnings),
+                    icon = Icons.Rounded.Payments,
+                    accentColor = WaselBrandColors.Success,
+                    subtitle = "صافي الكابتن",
+                    modifier = Modifier.weight(1f),
+                )
+                Wasel3DStatTile(
+                    label = "الرصيد المتاح",
+                    value = GeoUtils.formatCurrency(unsettled),
+                    icon = Icons.Rounded.AccountBalanceWallet,
+                    accentColor = WaselBrandColors.Warning,
+                    subtitle = "قابل للسحب",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        // 3D Vehicle & Payout Details Card
+        item {
+            Wasel3DCard(shape = RoundedCornerShape(20.dp), elevation = 5.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Wasel3DIconBadge(
+                            icon = Icons.Rounded.TwoWheeler,
+                            accentColor = WaselBrandColors.BrandOrange,
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                        )
+                        Text(
+                            "بيانات المركبة وحساب الصرف",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = WaselBrandColors.Ink,
+                        )
+                    }
+                    HorizontalDivider(color = WaselBrandColors.Border)
+                    AccountInfoRow("الهاتف", profile?.phone.orEmpty().ifBlank { state.user?.phone.orEmpty() })
+                    AccountInfoRow("نوع المركبة", profile?.vehicleType.orEmpty().ifBlank { "MOTORCYCLE" })
+                    AccountInfoRow("رقم اللوحة", profile?.vehiclePlate.orEmpty().ifBlank { "غير مسجل" })
+                    AccountInfoRow("حساب الصرف", profile?.payoutAccount.orEmpty().ifBlank { "غير محدد" })
+                    AccountInfoRow("المنطقة", profile?.zoneId.orEmpty().ifBlank { "كل المناطق" })
+                }
+            }
+        }
+
         item {
             FirebaseSyncCard(role = "DRIVER")
         }
+
         item {
-            OutlinedButton(
-                onClick = onLogout,
-                border = BorderStroke(1.dp, WaselBrandColors.Danger.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(14.dp),
+            Wasel3DCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("driver_logout_button"),
+                shape = RoundedCornerShape(16.dp),
+                elevation = 4.dp,
+                topColor = Color(0xFFFFF0EE),
+                bottomColor = Color(0xFFF5D8D3),
+                onClick = onLogout,
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "خروج", tint = WaselBrandColors.Danger)
-                Text("  تسجيل الخروج", color = WaselBrandColors.Danger, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "خروج", tint = WaselBrandColors.Danger)
+                    Text("  تسجيل الخروج", color = WaselBrandColors.Danger, fontWeight = FontWeight.ExtraBold)
+                }
             }
         }
     }
@@ -1132,6 +1456,6 @@ fun DriverAccountTab(
 private fun AccountInfoRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = WaselBrandColors.Muted)
-        Text(value.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        Text(value.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium, color = WaselBrandColors.Ink, fontWeight = FontWeight.Bold)
     }
 }

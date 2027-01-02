@@ -48,8 +48,8 @@ import androidx.compose.ui.unit.dp
 import com.aistudio.wasel.core.ui.components.BackendStatusChip
 import com.aistudio.wasel.core.ui.components.BrandNavItem
 import com.aistudio.wasel.core.ui.components.RoleAuthScreen
+import com.aistudio.wasel.core.ui.components.WaselBrandBottomBar
 import com.aistudio.wasel.core.ui.components.WaselGradientHeaderBar
-import com.aistudio.wasel.core.ui.components.WaselPillBottomBar
 import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 import com.aistudio.wasel.core.ui.theme.WaselCoreTheme
 
@@ -124,15 +124,13 @@ private fun CustomerAppRoot(vm: CustomerViewModel = viewModel()) {
                 onSubmitReview = vm::submitReview,
             )
         } else {
-            val cartCount = state.cart.values.sumOf { it.qty }
             val navItems = listOf(
                 BrandNavItem("الرئيسية", Icons.Outlined.Home, Icons.Rounded.Home, testTag = "customer_tab_stores"),
-                BrandNavItem("الأقسام", Icons.Outlined.GridView, Icons.Rounded.GridView, testTag = "customer_tab_categories"),
-                BrandNavItem("السلة", Icons.Outlined.ShoppingCart, Icons.Rounded.ShoppingCart, badgeCount = cartCount, testTag = "customer_tab_cart"),
-                BrandNavItem("الطلبات", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong, badgeCount = activeOrdersCount, testTag = "customer_tab_orders"),
+                BrandNavItem("الفئات", Icons.Outlined.GridView, Icons.Rounded.GridView, testTag = "customer_tab_categories"),
+                BrandNavItem("طلباتي", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong, badgeCount = activeOrdersCount, testTag = "customer_tab_orders"),
                 BrandNavItem("حسابي", Icons.Outlined.PersonOutline, Icons.Rounded.Person, badgeCount = unreadNotifsCount, testTag = "customer_tab_account"),
             )
-            val navSlotToTab = listOf(0, 1, 4, 2, 3)
+            val navSlotToTab = listOf(0, 1, 2, 3)
             val selectedNavSlot = navSlotToTab.indexOf(tab).coerceAtLeast(0)
 
             Scaffold(
@@ -159,10 +157,13 @@ private fun CustomerAppRoot(vm: CustomerViewModel = viewModel()) {
                     }
                 },
                 bottomBar = {
-                    WaselPillBottomBar(
+                    WaselBrandBottomBar(
                         items = navItems,
                         selectedIndex = selectedNavSlot,
                         onSelect = { slot -> tab = navSlotToTab.getOrElse(slot) { 0 } },
+                        centerFabIcon = Icons.Rounded.GridView,
+                        centerFabDescription = "الفئات",
+                        onCenterFabClick = { tab = 1 },
                     )
                 },
             ) { padding ->
@@ -224,6 +225,7 @@ private fun CustomerAppRoot(vm: CustomerViewModel = viewModel()) {
                                         vm.placeOrder(addr, phone, coupon, notes, lat, lng) { tab = 2 }
                                     },
                                     onClearCart = vm::clearCart,
+                                    onAddToCart = vm::addToCart,
                                 )
                             }
                         }

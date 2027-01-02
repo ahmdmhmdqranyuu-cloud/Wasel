@@ -11,8 +11,6 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,6 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.aistudio.wasel.core.ui.components.Wasel3DCard
+import com.aistudio.wasel.core.ui.components.Wasel3DIconBadge
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -64,33 +64,35 @@ fun FirebaseSyncCard(
         }
     }
 
-    Card(
+    Wasel3DCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(18.dp),
+        elevation = 5.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(
-                    imageVector = when {
+                Wasel3DIconBadge(
+                    icon = when {
                         !isFirebaseReady -> Icons.Rounded.CloudOff
                         userId.isNotEmpty() -> Icons.Rounded.CloudDone
                         else -> Icons.Rounded.CloudSync
                     },
                     contentDescription = "حالة مزامنة Firebase",
-                    tint = when {
+                    accentColor = when {
                         !isFirebaseReady -> MaterialTheme.colorScheme.onSurfaceVariant
                         userId.isNotEmpty() -> MaterialTheme.colorScheme.secondary
                         else -> MaterialTheme.colorScheme.primary
                     },
+                    size = 42.dp,
+                    iconSize = 22.dp,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text("مزامنة Firebase السحابية", style = MaterialTheme.typography.titleSmall)

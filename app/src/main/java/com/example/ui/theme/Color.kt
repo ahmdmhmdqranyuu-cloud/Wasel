@@ -23,18 +23,18 @@ val WaselCrimsonSoft = Color(0xFFFEE2E2)
 
 val WarmBackground = WaselBrandColors.Background
 val WarmSurface = WaselBrandColors.Surface
-val WarmSurfaceVariant = Color(0xFFF3F4F6)
+val WarmSurfaceVariant = WaselBrandColors.SurfaceVariant
 val WarmOutline = WaselBrandColors.Border
 
 val EspressoInk = WaselBrandColors.Ink
 val EspressoMuted = WaselBrandColors.Muted
 
-val DarkBackground = Color(0xFF141110)
-val DarkSurface = Color(0xFF1E1A18)
-val DarkSurfaceVariant = Color(0xFF2B2522)
-val DarkOutline = Color(0xFF3E3631)
-val DarkInk = Color(0xFFF8F4F0)
-val DarkMuted = Color(0xFFB7ACA4)
+val DarkBackground = WaselBrandColors.Background
+val DarkSurface = WaselBrandColors.Surface
+val DarkSurfaceVariant = WaselBrandColors.SurfaceVariant
+val DarkOutline = WaselBrandColors.Border
+val DarkInk = WaselBrandColors.Ink
+val DarkMuted = WaselBrandColors.Muted
 
 fun parseHexColor(hex: String?, fallback: Color): Color {
     if (hex.isNullOrBlank()) return fallback

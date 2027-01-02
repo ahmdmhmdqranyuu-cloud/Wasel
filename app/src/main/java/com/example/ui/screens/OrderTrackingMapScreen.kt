@@ -461,7 +461,7 @@ fun OrderTrackingMapScreen(
 
             // ETA Floating Badge Top End
             Surface(
-                color = if (status == OrderStatus.DELIVERED) WaselEmerald else Color(0xFF1E1A18),
+                color = if (status == OrderStatus.DELIVERED) WaselEmerald else Color(0xFF7D4F2B),
                 shape = RoundedCornerShape(16.dp),
                 shadowElevation = 4.dp,
                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),

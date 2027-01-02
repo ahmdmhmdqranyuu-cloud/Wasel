@@ -940,7 +940,7 @@ export default {
       }
 
       // === ORDER TRANSITIONS (Atomic RBAC Lifecycle) ===
-      const orderAction = path.match(/^\/v1\/orders\/([^/]+)\/(accept|reject|prepare|ready|claim|pickup|on-the-way|deliver|cancel)$/);
+      const orderAction = path.match(/^\/v1\/orders\/([^/]+)\/(accept|reject|prepare|ready|claim|arrived-store|pickup|on-the-way|deliver|cancel)$/);
       if (orderAction && method === "POST") {
         const auth = await requireAuth(req, env);
         if ("error" in auth) return auth.error;
@@ -1020,8 +1020,16 @@ export default {
           return json({ ok: true, status: "DRIVER_ASSIGNED" }, 200, cors);
         }
 
-        if (["pickup", "on-the-way", "deliver"].includes(action)) {
+        if (["arrived-store", "pickup", "on-the-way", "deliver"].includes(action)) {
           if (order.driver_id !== auth.user.sub && auth.user.role !== "ADMIN") return json({ error: "Only assigned driver can update delivery" }, 403, cors);
+          if (action === "arrived-store") {
+            if (order.status !== "DRIVER_ASSIGNED") return json({ error: "Order must be DRIVER_ASSIGNED" }, 409, cors);
+            await env.DB.prepare("UPDATE orders SET updated_at = ? WHERE id = ? AND status = 'DRIVER_ASSIGNED'").bind(now, orderId).run();
+            await recordHistory(env, orderId, "ARRIVED_AT_STORE", auth.user, "وصل المندوب إلى المتجر للاستلام");
+            await notifyUser(env, order.store_owner_id, "MERCHANT", `وصل المندوب للمتجر #${orderId}`, `المندوب ${auth.user.name} وصل لاستلام الطلب`, orderId);
+            await notifyUser(env, order.customer_id, "CUSTOMER", `وصل المندوب للمتجر #${orderId}`, "جاري استلام طلبك من المتجر الآن", orderId);
+            return json({ ok: true, status: "ARRIVED_AT_STORE" }, 200, cors);
+          }
           if (action === "pickup") {
             const res = await env.DB.prepare("UPDATE orders SET status = 'PICKED_UP', updated_at = ? WHERE id = ? AND status = 'DRIVER_ASSIGNED'").bind(now, orderId).run();
             if (!res.meta.changes) return json({ error: "Order must be DRIVER_ASSIGNED" }, 409, cors);
@@ -1093,6 +1101,26 @@ export default {
           .bind(lat, lng, now, auth.user.sub).run();
         await env.DB.prepare("UPDATE orders SET driver_lat = ?, driver_lng = ?, updated_at = ? WHERE driver_id = ? AND status IN ('DRIVER_ASSIGNED','PICKED_UP','ON_THE_WAY')")
           .bind(lat, lng, now, auth.user.sub).run();
+        // Automatically notify customer once when driver is approaching (< 0.5 km) while ON_THE_WAY
+        const activeOnWay = await env.DB.prepare(
+          "SELECT id, customer_id, customer_lat, customer_lng FROM orders WHERE driver_id = ? AND status = 'ON_THE_WAY'",
+        )
+          .bind(auth.user.sub)
+          .all<{ id: string; customer_id: string; customer_lat: number; customer_lng: number }>();
+        for (const o of activeOnWay.results || []) {
+          const distKm = haversineKm(lat, lng, o.customer_lat, o.customer_lng);
+          if (distKm > 0 && distKm <= 0.5) {
+            const already = await env.DB.prepare(
+              "SELECT id FROM order_status_history WHERE order_id = ? AND status = 'APPROACHING_CUSTOMER' LIMIT 1",
+            )
+              .bind(o.id)
+              .first();
+            if (!already) {
+              await recordHistory(env, o.id, "APPROACHING_CUSTOMER", auth.user, `المندوب على بُعد ${Math.round(distKm * 1000)} متر`);
+              await notifyUser(env, o.customer_id, "CUSTOMER", `اقترب المندوب منك #${o.id}`, `يبعد حوالي ${Math.round(distKm * 1000)} متر عن موقعك`, o.id);
+            }
+          }
+        }
         return json({ ok: true, lat, lng }, 200, cors);
       }
 
@@ -1129,6 +1157,60 @@ export default {
           summary: summary || { completed_deliveries: 0, total_earnings: 0, unsettled_balance: 0 },
           entries: deliveries.results || [],
         }, 200, cors);
+      }
+
+      if (path === "/v1/driver/payouts" && method === "GET") {
+        const auth = await requireAuth(req, env, ["DRIVER"]);
+        if ("error" in auth) return auth.error;
+        const res = await env.DB.prepare(
+          "SELECT id, driver_id, amount, payout_account, status, note, created_at, updated_at FROM driver_payouts WHERE driver_id = ? ORDER BY created_at DESC LIMIT 50",
+        )
+          .bind(auth.user.sub)
+          .all();
+        return json({ payouts: res.results || [] }, 200, cors);
+      }
+
+      if (path === "/v1/driver/payouts" && method === "POST") {
+        const auth = await requireAuth(req, env, ["DRIVER"]);
+        if ("error" in auth) return auth.error;
+        const b = await readJson<{ amount?: number; payoutAccount?: string; note?: string }>(req);
+        const amount = round2(Number(b?.amount));
+        if (!Number.isFinite(amount) || amount <= 0) {
+          return json({ error: "Amount must be a positive number" }, 400, cors);
+        }
+        const drv = await env.DB.prepare("SELECT payout_account, unsettled_balance, approval_status FROM drivers WHERE user_id = ?")
+          .bind(auth.user.sub)
+          .first<{ payout_account: string; unsettled_balance: number; approval_status: string }>();
+        if (!drv || drv.approval_status !== "APPROVED") {
+          return json({ error: "Driver account not approved" }, 403, cors);
+        }
+        const pendingSumRow = await env.DB.prepare(
+          "SELECT COALESCE(SUM(amount), 0) as total_pending FROM driver_payouts WHERE driver_id = ? AND status IN ('PENDING','APPROVED')",
+        )
+          .bind(auth.user.sub)
+          .first<{ total_pending: number }>();
+        const availableToWithdraw = round2(Math.max(0, Number(drv.unsettled_balance || 0) - Number(pendingSumRow?.total_pending || 0)));
+        if (amount > availableToWithdraw) {
+          return json({ error: `الرصيد المتاح للسحب هو ${availableToWithdraw}` }, 409, cors);
+        }
+        const account = String(b?.payoutAccount ?? drv.payout_account ?? "").trim().slice(0, 120);
+        if (account.length < 4) {
+          return json({ error: "يرجى إدخال بيانات حساب التحويل أو المحفظة" }, 400, cors);
+        }
+        const note = String(b?.note ?? "").trim().slice(0, 200);
+        const now = Date.now();
+        const id = newId("pay");
+        await env.DB.prepare(
+          "INSERT INTO driver_payouts (id, driver_id, amount, payout_account, status, note, created_at, updated_at) VALUES (?, ?, ?, ?, 'PENDING', ?, ?, ?)",
+        )
+          .bind(id, auth.user.sub, amount, account, note, now, now)
+          .run();
+        const payout = await env.DB.prepare(
+          "SELECT id, driver_id, amount, payout_account, status, note, created_at, updated_at FROM driver_payouts WHERE id = ?",
+        )
+          .bind(id)
+          .first();
+        return json({ payout }, 201, cors);
       }
 
       // === ADMIN ROUTES ===
@@ -1392,6 +1474,56 @@ export default {
           .run();
         if (!res.meta.changes) return json({ error: "Driver not found" }, 404, cors);
         return json({ ok: true }, 200, cors);
+      }
+
+      if (path === "/v1/admin/payouts" && method === "GET") {
+        const auth = await requireAuth(req, env, ["ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const res = await env.DB.prepare(
+          "SELECT p.id, p.driver_id, u.name as driver_name, u.phone as driver_phone, p.amount, p.payout_account, p.status, p.note, p.created_at, p.updated_at FROM driver_payouts p LEFT JOIN users u ON u.id = p.driver_id ORDER BY p.created_at DESC LIMIT 100",
+        ).all();
+        return json({ payouts: res.results || [] }, 200, cors);
+      }
+
+      const adminPayoutPatch = path.match(/^\/v1\/admin\/payouts\/([^/]+)$/);
+      if (adminPayoutPatch && method === "PATCH") {
+        const auth = await requireAuth(req, env, ["ADMIN"]);
+        if ("error" in auth) return auth.error;
+        const payoutId = decodeURIComponent(adminPayoutPatch[1]);
+        const b = await readJson<{ status?: string; note?: string }>(req);
+        const st = (b?.status || "").toUpperCase();
+        if (!["APPROVED", "REJECTED", "PAID"].includes(st)) {
+          return json({ error: "Invalid payout status" }, 400, cors);
+        }
+        const existing = await env.DB.prepare("SELECT * FROM driver_payouts WHERE id = ?").bind(payoutId).first<any>();
+        if (!existing) return json({ error: "Payout request not found" }, 404, cors);
+        if (existing.status === "PAID" || existing.status === "REJECTED") {
+          return json({ error: "Payout request already finalized" }, 409, cors);
+        }
+        const now = Date.now();
+        const note = b?.note !== undefined ? String(b.note).trim().slice(0, 200) : existing.note;
+        if (st === "PAID") {
+          await env.DB.batch([
+            env.DB.prepare("UPDATE driver_payouts SET status = 'PAID', note = ?, updated_at = ? WHERE id = ? AND status IN ('PENDING','APPROVED')")
+              .bind(note, now, payoutId),
+            env.DB.prepare("UPDATE drivers SET unsettled_balance = MAX(0, unsettled_balance - ?), updated_at = ? WHERE user_id = ?")
+              .bind(existing.amount, now, existing.driver_id),
+          ]);
+          await notifyUser(env, existing.driver_id, "DRIVER", "تم تحويل مستحقاتك", `تم تحويل مبلغ ${existing.amount} بنجاح إلى ${existing.payout_account}`, "");
+        } else {
+          await env.DB.prepare("UPDATE driver_payouts SET status = ?, note = ?, updated_at = ? WHERE id = ?")
+            .bind(st, note, now, payoutId)
+            .run();
+          await notifyUser(
+            env,
+            existing.driver_id,
+            "DRIVER",
+            st === "APPROVED" ? "تم اعتماد طلب السحب" : "تم رفض طلب السحب",
+            note || (st === "APPROVED" ? "جاري تجهيز التحويل المالي" : "يرجى مراجعة الإدارة"),
+            "",
+          );
+        }
+        return json({ ok: true, status: st }, 200, cors);
       }
 
       return json({ error: "Route not found" }, 404, cors);

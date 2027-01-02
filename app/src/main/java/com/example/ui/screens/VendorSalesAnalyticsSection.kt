@@ -109,30 +109,53 @@ fun VendorSalesAnalyticsSection(
         val aov = if (delivered.isNotEmpty()) delivered.sumOf { it.subtotal } / delivered.size else 0.0
         val completion = if (scoped.isNotEmpty()) ((delivered.size.toDouble() / scoped.size) * 100.0).roundToInt() else 0
 
-        val keyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val lblFmt = SimpleDateFormat("d/M", Locale.US)
-        val span = if (periodDays == 30) 30 else 7
-        val step = if (periodDays == 30) 3 else 1
-        val buckets = linkedMapOf<String, MutableList<MarketplaceOrder>>()
-        for (offset in (span - 1) downTo 0 step step) {
-            buckets[keyFmt.format(Date(startOfDay(now, -offset)))] = mutableListOf()
-        }
-        delivered.forEach { order ->
-            val ts = order.createdAt?.toDate()?.time ?: now
-            val diff = ((startOfDay(now, 0) - startOfDay(ts, 0)) / 86_400_000L).toInt().coerceAtLeast(0)
-            val snap = ((diff / step) * step).coerceAtMost(span - 1)
-            val key = keyFmt.format(Date(startOfDay(now, -snap)))
-            buckets.getOrPut(key) { mutableListOf() }.add(order)
-        }
-        val series = buckets.keys.sorted().takeLast(10).map { k ->
-            val group = buckets[k].orEmpty()
-            val dt = runCatching { keyFmt.parse(k) }.getOrNull()
-            VendorChartBucket(
-                label = if (dt != null) lblFmt.format(dt) else k.takeLast(5),
-                gross = group.sumOf { it.subtotal },
-                net = group.sumOf { it.vendorNet },
-                orders = group.size,
-            )
+        val series = if (periodDays == 1) {
+            val hourSlots = listOf(9 to "9ص", 11 to "11ص", 13 to "1م", 15 to "3م", 17 to "5م", 19 to "7م", 21 to "9م", 23 to "11م")
+            val hourBuckets = linkedMapOf<Int, MutableList<MarketplaceOrder>>()
+            hourSlots.forEach { (h, _) -> hourBuckets[h] = mutableListOf() }
+            val cal = Calendar.getInstance()
+            delivered.forEach { order ->
+                val ts = order.createdAt?.toDate()?.time ?: now
+                cal.timeInMillis = ts
+                val hr = cal.get(Calendar.HOUR_OF_DAY)
+                val slot = hourSlots.minByOrNull { kotlin.math.abs(it.first - hr) }?.first ?: 13
+                hourBuckets[slot]?.add(order)
+            }
+            hourSlots.map { (h, lbl) ->
+                val group = hourBuckets[h].orEmpty()
+                VendorChartBucket(
+                    label = lbl,
+                    gross = group.sumOf { it.subtotal },
+                    net = group.sumOf { it.vendorNet },
+                    orders = group.size,
+                )
+            }
+        } else {
+            val keyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val lblFmt = SimpleDateFormat("d/M", Locale.US)
+            val span = if (periodDays == 30) 30 else 7
+            val step = if (periodDays == 30) 3 else 1
+            val buckets = linkedMapOf<String, MutableList<MarketplaceOrder>>()
+            for (offset in (span - 1) downTo 0 step step) {
+                buckets[keyFmt.format(Date(startOfDay(now, -offset)))] = mutableListOf()
+            }
+            delivered.forEach { order ->
+                val ts = order.createdAt?.toDate()?.time ?: now
+                val diff = ((startOfDay(now, 0) - startOfDay(ts, 0)) / 86_400_000L).toInt().coerceAtLeast(0)
+                val snap = ((diff / step) * step).coerceAtMost(span - 1)
+                val key = keyFmt.format(Date(startOfDay(now, -snap)))
+                buckets.getOrPut(key) { mutableListOf() }.add(order)
+            }
+            buckets.keys.sorted().takeLast(10).map { k ->
+                val group = buckets[k].orEmpty()
+                val dt = runCatching { keyFmt.parse(k) }.getOrNull()
+                VendorChartBucket(
+                    label = if (dt != null) lblFmt.format(dt) else k.takeLast(5),
+                    gross = group.sumOf { it.subtotal },
+                    net = group.sumOf { it.vendorNet },
+                    orders = group.size,
+                )
+            }
         }
 
         val itemTotals = mutableMapOf<String, TopItemStat>()
@@ -183,6 +206,7 @@ fun VendorSalesAnalyticsSection(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (isRtl) "تحليلات المبيعات والإيرادات" else "Sales Analytics & Revenue", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = periodDays == 1, onClick = { periodDays = 1 }, label = { Text("اليوم") }, modifier = Modifier.testTag("vendor_period_today"))
                     FilterChip(selected = periodDays == 7, onClick = { periodDays = 7 }, label = { Text("7 أيام") }, modifier = Modifier.testTag("vendor_period_7"))
                     FilterChip(selected = periodDays == 30, onClick = { periodDays = 30 }, label = { Text("30 يوماً") }, modifier = Modifier.testTag("vendor_period_30"))
                     FilterChip(selected = periodDays == 0, onClick = { periodDays = 0 }, label = { Text("الكل") }, modifier = Modifier.testTag("vendor_period_all"))

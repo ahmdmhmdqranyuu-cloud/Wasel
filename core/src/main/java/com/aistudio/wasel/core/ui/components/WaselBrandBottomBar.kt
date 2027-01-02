@@ -65,14 +65,19 @@ fun WaselBrandBottomBar(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = Color.White,
-            shadowElevation = 10.dp,
-            border = BorderStroke(0.75.dp, Color(0xFFEEEEEE)),
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            color = WaselBrandColors.Surface,
+            shadowElevation = 12.dp,
+            border = BorderStroke(1.dp, WaselBrandColors.Border),
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0xFFFFF8EC), Color(0xFFECDEC7)),
+                        ),
+                    )
                     .navigationBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -102,7 +107,7 @@ fun WaselBrandBottomBar(
                     .size(64.dp)
                     .shadow(10.dp, CircleShape, ambientColor = WaselBrandColors.BrandOrange, spotColor = WaselBrandColors.BrandOrange)
                     .clip(CircleShape)
-                    .background(Color.White)
+                    .background(WaselBrandColors.SurfaceHighlight)
                     .padding(4.dp)
                     .clip(CircleShape)
                     .background(

@@ -14,16 +14,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.DeliveryDining
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Storefront
@@ -84,7 +84,7 @@ import com.example.ui.strings.ArabicStrings
 import com.example.ui.strings.EnglishStrings
 import com.example.ui.strings.LocalAppStrings
 import com.aistudio.wasel.core.ui.components.BrandNavItem
-import com.aistudio.wasel.core.ui.components.WaselPillBottomBar
+import com.aistudio.wasel.core.ui.components.WaselBrandBottomBar
 import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 import com.example.ui.theme.WaselEmerald
 import com.example.ui.theme.WaselTheme
@@ -232,18 +232,18 @@ fun WaselApp(
         NavTab(strings.navHome, Icons.Rounded.Home, Icons.Outlined.Home, tag = "nav_home"),
         NavTab(strings.navCategories, Icons.Rounded.GridView, Icons.Outlined.GridView, tag = "nav_categories"),
         NavTab(strings.navSearch, Icons.Rounded.Search, Icons.Outlined.Search, tag = "nav_search"),
-        NavTab(strings.navOrders, Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong, badgeCount = activeCustomerOrdersCount, tag = "nav_orders"),
+        NavTab(strings.navOrders, Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong, badgeCount = activeCustomerOrdersCount, tag = "nav_orders"),
         NavTab(strings.navAccount, Icons.Rounded.Person, Icons.Outlined.Person, tag = "nav_account"),
     )
-    val brandNavItems = customerTabs.map {
-        BrandNavItem(
-            label = it.label,
-            icon = it.unselectedIcon,
-            activeIcon = it.selectedIcon,
-            badgeCount = it.badgeCount,
-            testTag = it.tag,
-        )
-    }
+    val customerBottomItems = listOf(
+        BrandNavItem(strings.navHome, Icons.Outlined.Home, Icons.Rounded.Home, testTag = "nav_home"),
+        BrandNavItem(strings.navCategories, Icons.Outlined.GridView, Icons.Rounded.GridView, testTag = "nav_categories"),
+        BrandNavItem(strings.navOrders, Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong, badgeCount = activeCustomerOrdersCount, testTag = "nav_orders"),
+        BrandNavItem(strings.navAccount, Icons.Outlined.Person, Icons.Rounded.Person, testTag = "nav_account"),
+    )
+    // Preserve existing customerTab indices: 0 Home, 1 Categories, 2 Search, 3 Orders, 4 Account
+    val navSlotToTab = listOf(0, 1, 3, 4)
+    val selectedNavSlot = navSlotToTab.indexOf(customerTab).let { if (it >= 0) it else 0 }
 
     val hasGradientTopHeader = (appMode == WaselAppMode.CUSTOMER && customerSub == CustomerSubScreen.NONE) ||
         appMode == WaselAppMode.VENDOR ||
@@ -254,18 +254,21 @@ fun WaselApp(
             primaryHex = modePrimaryHex,
             secondaryHex = modeSecondaryHex,
             isRtl = strings.isRtl,
+            darkTheme = false,
         ) {
             Scaffold(
-                containerColor = WaselBrandColors.Background,
+                containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.navigationBarsPadding()) },
                 bottomBar = {
                     if (appMode == WaselAppMode.CUSTOMER && customerSub == CustomerSubScreen.NONE) {
-                        WaselPillBottomBar(
-                            items = brandNavItems,
-                            selectedIndex = customerTab,
-                            onSelect = { customerTab = it },
-                            applyNavigationBarsPadding = true,
+                        WaselBrandBottomBar(
+                            items = customerBottomItems,
+                            selectedIndex = selectedNavSlot,
+                            onSelect = { slot -> customerTab = navSlotToTab.getOrElse(slot) { 0 } },
+                            centerFabIcon = Icons.Rounded.GridView,
+                            centerFabDescription = strings.navCategories,
+                            onCenterFabClick = { customerTab = 1 },
                         )
                     }
                 },
@@ -301,7 +304,7 @@ fun WaselApp(
                                 appMode = WaselAppMode.HUB
                             }
                             Column(modifier = Modifier.fillMaxSize()) {
-                                if (customerSub == CustomerSubScreen.NONE) {
+                                if (customerSub == CustomerSubScreen.NONE && customerTab != 0) {
                                     ActiveAppSwitcherBar(
                                         appName = if (strings.isRtl) "$brandLabel - تطبيق العميل" else "$brandLabel - Customer App",
                                         accentColor = WaselBrandColors.BrandOrange,
@@ -398,6 +401,8 @@ fun WaselApp(
                                                             customerTab = 3
                                                         }
                                                     },
+                                                    storeProducts = availableProducts.filter { it.storeId == cart.firstOrNull()?.store?.id },
+                                                    onAddSuggested = { prod, st -> vm.addToCart(prod, st) },
                                                 )
                                                 CustomerSubScreen.NOTIFICATIONS -> NotificationsScreen(
                                                     notifications = notifications,
@@ -419,6 +424,7 @@ fun WaselApp(
                                                         products = availableProducts,
                                                         favoriteStoreIds = profile.favoriteStoreIds,
                                                         cartCount = cart.sumOf { it.qty },
+                                                        cartTotal = cart.sumOf { it.product.price * it.qty },
                                                         unreadNotifs = notifications.count { !it.read },
                                                         onOpenSearch = { customerTab = 2 },
                                                         onOpenCart = { customerSub = CustomerSubScreen.CART },
@@ -538,9 +544,12 @@ fun WaselApp(
                                     onBack = { appMode = WaselAppMode.HUB },
                                     onRegisterStore = vm::registerStore,
                                     onToggleOpen = vm::toggleStoreOpen,
+                                    onUpdateStoreDetails = vm::updateStoreDetails,
                                     onUpdateImages = vm::updateStoreLogoOrCover,
                                     onSaveProduct = vm::saveProduct,
                                     onToggleProductAvailable = vm::toggleProductAvailability,
+                                    onAdjustProductStock = vm::adjustProductStock,
+                                    onDuplicateProduct = vm::duplicateProduct,
                                     onDeleteProduct = vm::deleteProduct,
                                     onUpdateOrderStatus = vm::updateOrderStatus,
                                     onMessage = vm::showMessage,

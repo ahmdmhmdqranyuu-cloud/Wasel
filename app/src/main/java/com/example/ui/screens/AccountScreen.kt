@@ -118,7 +118,12 @@ fun AccountScreen(
             }
         }
         item {
-            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 7.dp,
+                border = androidx.compose.foundation.BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -147,7 +152,12 @@ fun AccountScreen(
             Text(if (s.isRtl) "بوابات العمل والإدارة" else "Partner & Management Portals", style = MaterialTheme.typography.titleMedium)
         }
         item {
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 5.dp,
+                border = androidx.compose.foundation.BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+            ) {
                 Column {
                     PortalMenuRow(
                         icon = Icons.Rounded.Storefront,
@@ -170,7 +180,7 @@ fun AccountScreen(
                             icon = Icons.Rounded.AdminPanelSettings,
                             title = s.adminPortal,
                             subtitle = if (s.isRtl) "الموافقات، المحاسبة، الهوية، والإعدادات" else "Approvals, accounting & brand settings",
-                            tint = Color(0xFF1E1A18),
+                            tint = Color(0xFF7D4F2B),
                             tag = "open_admin_portal",
                             onClick = onOpenAdmin,
                         )
@@ -214,7 +224,12 @@ fun AccountScreen(
 
         // Account Tools
         item {
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 5.dp,
+                border = androidx.compose.foundation.BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+            ) {
                 Column {
                     PortalMenuRow(
                         icon = Icons.Rounded.Notifications,

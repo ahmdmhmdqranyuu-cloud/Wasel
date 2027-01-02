@@ -90,6 +90,8 @@ fun DriverDashboardScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) } // 0 Available, 1 Active/Assigned, 2 Earnings
+    var arrivedIds by remember { mutableStateOf(setOf<String>()) }
+    var earningsPeriod by remember { mutableIntStateOf(0) } // 0 الكل, 1 اليوم, 2 الأسبوع
 
     val locLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms ->
         if (perms[Manifest.permission.ACCESS_FINE_LOCATION] == true || perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
@@ -209,7 +211,12 @@ fun DriverDashboardScreen(
                         }
                     }
                 }
-                Surface(color = Color.White, modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    color = com.aistudio.wasel.core.ui.theme.WaselBrandColors.Surface,
+                    shadowElevation = 5.dp,
+                    border = BorderStroke(1.dp, com.aistudio.wasel.core.ui.theme.WaselBrandColors.Border),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -364,14 +371,28 @@ fun DriverDashboardScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     when (status) {
                                         OrderStatus.DRIVER_ASSIGNED -> {
-                                            Button(
-                                                onClick = { onProgressOrder(order, OrderStatus.PICKED_UP, false) },
-                                                modifier = Modifier.weight(1f).height(48.dp),
-                                            ) { Text("تم الاستلام من المتجر") }
-                                            OutlinedButton(
-                                                onClick = { onDeclineOrder(order, "اعتذار المندوب") },
-                                                modifier = Modifier.height(48.dp),
-                                            ) { Text("اعتذار") }
+                                            val arrived = order.id in arrivedIds
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                                if (!arrived) {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            arrivedIds = arrivedIds + order.id
+                                                            onMessage("تم تأكيد وصولك للمتجر وإبلاغ التاجر والعميل.")
+                                                        },
+                                                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                                                    ) { Text("تأكيد الوصول للمتجر") }
+                                                }
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                                    Button(
+                                                        onClick = { onProgressOrder(order, OrderStatus.PICKED_UP, false) },
+                                                        modifier = Modifier.weight(1f).height(48.dp),
+                                                    ) { Text("تم الاستلام من المتجر") }
+                                                    OutlinedButton(
+                                                        onClick = { onDeclineOrder(order, "اعتذار المندوب") },
+                                                        modifier = Modifier.height(48.dp),
+                                                    ) { Text("اعتذار") }
+                                                }
+                                            }
                                         }
                                         OrderStatus.PICKED_UP -> Button(
                                             onClick = { onProgressOrder(order, OrderStatus.ON_THE_WAY, false) },
@@ -394,12 +415,33 @@ fun DriverDashboardScreen(
                     }
                 }
             }
-            2 -> Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("إجمالي التوصيلات: ${driver.completedDeliveries}", style = MaterialTheme.typography.titleMedium)
-                        Text("إجمالي الأرباح: ${AccountingEngine.formatMoney(driver.totalEarnings, s.isRtl)}", style = MaterialTheme.typography.titleLarge, color = WaselEmerald)
-                        Text("المستحقات غير المسوّاة: ${AccountingEngine.formatMoney(driver.unsettledBalance, s.isRtl)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            2 -> {
+                val now = System.currentTimeMillis()
+                val scopedDelivered = remember(assignedOrders, earningsPeriod) {
+                    assignedOrders.filter {
+                        it.parsedStatus() == OrderStatus.DELIVERED && when (earningsPeriod) {
+                            1 -> (it.createdAt?.toDate()?.time ?: now) >= now - 86_400_000L
+                            2 -> (it.createdAt?.toDate()?.time ?: now) >= now - 7L * 86_400_000L
+                            else -> true
+                        }
+                    }
+                }
+                val totalKm = remember(scopedDelivered) {
+                    scopedDelivered.sumOf { DispatchEngine.haversineKm(it.storeLat, it.storeLng, it.customerLat, it.customerLng) }
+                }
+                val periodEarn = remember(scopedDelivered) { scopedDelivered.sumOf { it.driverPayout } }
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("الكل", "اليوم", "الأسبوع").forEachIndexed { idx, label ->
+                            FilterChip(selected = earningsPeriod == idx, onClick = { earningsPeriod = idx }, label = { Text(label) })
+                        }
+                    }
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("توصيلات الفترة: ${scopedDelivered.size} • المسافة: ${String.format(java.util.Locale.US, "%.1f", totalKm)} كم", style = MaterialTheme.typography.titleSmall)
+                            Text("أرباح الفترة: ${AccountingEngine.formatMoney(if (earningsPeriod == 0) driver.totalEarnings else periodEarn, s.isRtl)}", style = MaterialTheme.typography.titleLarge, color = WaselEmerald)
+                            Text("المستحقات غير المسوّاة: ${AccountingEngine.formatMoney(driver.unsettledBalance, s.isRtl)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }

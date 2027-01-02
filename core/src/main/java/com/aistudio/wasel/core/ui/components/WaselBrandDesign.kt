@@ -2,7 +2,9 @@ package com.aistudio.wasel.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +42,6 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Fastfood
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Grass
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Icecream
 import androidx.compose.material.icons.rounded.Kitchen
 import androidx.compose.material.icons.rounded.LocalCafe
@@ -79,14 +80,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aistudio.wasel.core.R
 import com.aistudio.wasel.core.ui.theme.WaselBrandColors
 
 data class WaselCategorySeed(
@@ -180,94 +185,315 @@ fun waselCategoryIconFor(keyOrName: String): ImageVector {
 }
 
 /**
- * Top vivid orange gradient header bar matching the Wasel reference image:
- * Role icon + title on Start, optional frosted translucent "تبديل التطبيق" pill button on End.
+ * Returns the crisp 3D photorealistic studio drawable resource for each of the
+ * 33 commercial categories extracted from the Wasel reference catalog.
+ */
+fun waselCategoryDrawableRes(keyOrName: String): Int? {
+    val k = keyOrName.lowercase()
+    return when {
+        k.contains("meat_poultry") || k.contains("meat") || k.contains("لحوم") || k.contains("دواجن") -> R.drawable.cat_meat_poultry
+        k.contains("seafood") || k.contains("fish") || k.contains("أسماك") || k.contains("سمك") -> R.drawable.cat_seafood
+        k.contains("coffee") || k.contains("قهوة") -> R.drawable.cat_coffee
+        k.contains("drinks") || k.contains("drink") || k.contains("مشروب") -> R.drawable.cat_drinks
+        k.contains("pharmacy") || k.contains("pharm") || k.contains("صيدل") -> R.drawable.cat_pharmacy
+        k.contains("cosmetics") || k.contains("beauty") || k.contains("perfume") || k.contains("تجميل") || k.contains("عطور") -> R.drawable.cat_cosmetics
+        k.contains("sweets_bakery") || k.contains("sweet") || k.contains("حلوي") -> R.drawable.cat_sweets_bakery
+        k.contains("bakery") || k.contains("مخبوز") || k.contains("خبز") -> R.drawable.cat_bakery
+        k.contains("watches") || k.contains("watch") || k.contains("ساعات") -> R.drawable.cat_watches
+        k.contains("accessories") || k.contains("إكسسوار") || k.contains("اكسسوار") -> R.drawable.cat_accessories
+        k.contains("shoes") || k.contains("shoe") || k.contains("أحذية") || k.contains("احذية") -> R.drawable.cat_shoes
+        k.contains("baby") || k.contains("أطفال") || k.contains("اطفال") -> R.drawable.cat_baby
+        k.contains("appliances") || k.contains("appliance") || k.contains("الأجهزة") || k.contains("أجهزة منزلية") -> R.drawable.cat_appliances
+        k.contains("electronics") || k.contains("electronic") || k.contains("إلكترون") || k.contains("الكترون") -> R.drawable.cat_electronics
+        k.contains("sports") || k.contains("sport") || k.contains("رياض") -> R.drawable.cat_sports
+        k.contains("cleaning") || k.contains("clean") || k.contains("منظف") -> R.drawable.cat_cleaning
+        k.contains("spices") || k.contains("spice") || k.contains("توابل") -> R.drawable.cat_spices
+        k.contains("herbs") || k.contains("herb") || k.contains("عطار") -> R.drawable.cat_herbs
+        k.contains("gifts") || k.contains("gift") || k.contains("هدايا") -> R.drawable.cat_gifts
+        k.contains("fast_food") || k.contains("fast") || k.contains("وجبات سريعة") || k.contains("برجر") -> R.drawable.cat_fast_food
+        k.contains("restaurants") || k.contains("restaurant") || k.contains("مطاعم") || k.contains("مطعم") -> R.drawable.cat_restaurants
+        k.contains("supermarket") || k.contains("سوبر") -> R.drawable.cat_supermarket
+        k.contains("grocery") || k.contains("بقالة") -> R.drawable.cat_grocery
+        k.contains("fruits_veg") || k.contains("fruit") || k.contains("veg") || k.contains("خضار") || k.contains("خضير") || k.contains("فاكه") -> R.drawable.cat_fruits_veg
+        k.contains("cheese") || k.contains("dairy") || k.contains("أجبان") || k.contains("اجبان") -> R.drawable.cat_cheese
+        k.contains("homeware") || k.contains("أدوات منزل") -> R.drawable.cat_homeware
+        k.contains("furniture") || k.contains("أثاث") || k.contains("اثاث") -> R.drawable.cat_furniture
+        k.contains("clothing") || k.contains("cloth") || k.contains("ملابس") -> R.drawable.cat_clothing
+        k.contains("bags") || k.contains("bag") || k.contains("حقائب") || k.contains("شنط") -> R.drawable.cat_bags
+        k.contains("toys") || k.contains("toy") || k.contains("ألعاب") || k.contains("العاب") -> R.drawable.cat_toys
+        k.contains("auto_parts") || k.contains("auto") || k.contains("قطع غيار") || k.contains("سيارات") -> R.drawable.cat_auto_parts
+        k.contains("agriculture") || k.contains("agri") || k.contains("plant") || k.contains("زراع") -> R.drawable.cat_agriculture
+        k.contains("stationery") || k.contains("مكتب") -> R.drawable.cat_stationery
+        else -> null
+    }
+}
+
+val WaselWarmSurfaceBrush: Brush
+    get() = Brush.verticalGradient(
+        colors = listOf(
+            Color(0xFFEADAC0),
+            Color(0xFFF3E7D2),
+            Color(0xFFFAF0DE),
+        ),
+    )
+
+/**
+ * Reusable warm beige 3D surface modifier:
+ * soft warm drop shadow + vertical ivory-to-beige body gradient + top-highlight bevel border.
+ */
+fun Modifier.wasel3DCard(
+    shape: Shape = RoundedCornerShape(20.dp),
+    elevation: Dp = 6.dp,
+    topColor: Color = Color(0xFFFFF8EC),
+    bottomColor: Color = Color(0xFFEAD9BE),
+    borderTop: Color = Color(0xFFFFFDF6),
+    borderBottom: Color = Color(0xFFC8AC86),
+    shadowColor: Color = Color(0xFF8C6239),
+): Modifier = this
+    .shadow(
+        elevation = elevation,
+        shape = shape,
+        ambientColor = shadowColor.copy(alpha = 0.24f),
+        spotColor = shadowColor.copy(alpha = 0.34f),
+    )
+    .clip(shape)
+    .background(
+        brush = Brush.verticalGradient(
+            colors = listOf(topColor, bottomColor),
+        ),
+        shape = shape,
+    )
+    .border(
+        width = 1.2.dp,
+        brush = Brush.verticalGradient(
+            colors = listOf(borderTop, borderBottom),
+        ),
+        shape = shape,
+    )
+
+/**
+ * Reusable tactile 3D warm beige card container used across Customer, Merchant, and Driver apps.
+ */
+@Composable
+fun Wasel3DCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(20.dp),
+    elevation: Dp = 6.dp,
+    topColor: Color = Color(0xFFFFF8EC),
+    bottomColor: Color = Color(0xFFECDBC1),
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .wasel3DCard(
+                shape = shape,
+                elevation = elevation,
+                topColor = topColor,
+                bottomColor = bottomColor,
+            )
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        content()
+    }
+}
+
+/**
+ * Glossy 3D raised rounded icon badge with top specular highlight and warm shadow.
+ */
+@Composable
+fun Wasel3DIconBadge(
+    icon: ImageVector,
+    contentDescription: String? = null,
+    accentColor: Color = WaselBrandColors.BrandOrange,
+    size: Dp = 46.dp,
+    iconSize: Dp = 24.dp,
+    modifier: Modifier = Modifier,
+) {
+    val badgeShape = RoundedCornerShape(size * 0.32f)
+    Box(
+        modifier = modifier
+            .size(size)
+            .shadow(
+                elevation = 5.dp,
+                shape = badgeShape,
+                spotColor = accentColor.copy(alpha = 0.42f),
+                ambientColor = accentColor.copy(alpha = 0.25f),
+            )
+            .clip(badgeShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        accentColor.copy(alpha = 0.90f),
+                        accentColor,
+                    ),
+                ),
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.65f),
+                        accentColor.copy(alpha = 0.15f),
+                    ),
+                ),
+                shape = badgeShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color(0xFFFFFBF4),
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/**
+ * Tactile 3D KPI stat tile used inside all role-specific dashboards and profile screens.
+ */
+@Composable
+fun Wasel3DStatTile(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    accentColor: Color = WaselBrandColors.BrandOrange,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+) {
+    Wasel3DCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        elevation = 5.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Wasel3DIconBadge(
+                    icon = icon,
+                    accentColor = accentColor,
+                    size = 34.dp,
+                    iconSize = 18.dp,
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = WaselBrandColors.Muted,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                color = WaselBrandColors.Ink,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accentColor,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Top vivid 3D orange gradient header bar.
+ * App-switcher button has been intentionally removed from all three apps.
  */
 @Composable
 fun WaselGradientHeaderBar(
     title: String,
     icon: ImageVector,
-    switchLabel: String = "تبديل التطبيق",
-    onSwitchApp: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") switchLabel: String = "",
+    @Suppress("UNUSED_PARAMETER") onSwitchApp: (() -> Unit)? = null,
     applyStatusBarsPadding: Boolean = false,
     accentStart: Color = WaselBrandColors.BrandOrangeBright,
     accentEnd: Color = WaselBrandColors.BrandOrangeDeep,
     trailingContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val headerShape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(4.dp, RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp), spotColor = accentEnd.copy(alpha = 0.25f))
-            .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
+            .shadow(
+                elevation = 8.dp,
+                shape = headerShape,
+                spotColor = accentEnd.copy(alpha = 0.40f),
+                ambientColor = accentEnd.copy(alpha = 0.25f),
+            )
+            .clip(headerShape)
             .background(
-                Brush.horizontalGradient(
-                    colors = listOf(accentStart, WaselBrandColors.BrandOrange, accentEnd),
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFF8F2B), accentStart, accentEnd),
                 ),
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.45f), Color(0xFFA83700).copy(alpha = 0.35f)),
+                ),
+                shape = headerShape,
             ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(Color.White.copy(alpha = 0.22f))
+                        .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(11.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = Color(0xFFFFFBF4),
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    color = Color(0xFFFFFBF4),
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            if (trailingContent != null) {
-                trailingContent()
-            } else if (onSwitchApp != null) {
-                Surface(
-                    onClick = onSwitchApp,
-                    color = Color.White.copy(alpha = 0.20f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.60f)),
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("switch_app_button"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.GridView,
-                            contentDescription = switchLabel,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = switchLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+            trailingContent?.invoke()
         }
     }
 }
@@ -338,52 +564,79 @@ fun GlossyOrangeIcon(
 }
 
 /**
- * White rounded commercial category card used in the 3-column "الأقسام التجارية" grid.
+ * White rounded commercial category card matching the Wasel reference images:
+ * Crisp photorealistic 3D isolated category illustration over pure white card with bold Arabic label.
+ * Set [compact] = true for the 4-column home grid, false for the 3-column full categories grid.
  */
 @Composable
 fun GlossyOrangeCategoryCard(
     label: String,
     icon: ImageVector,
     selected: Boolean = false,
+    imageRes: Int? = null,
+    compact: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    val resolvedImage = imageRes ?: waselCategoryDrawableRes(label)
+    val cardHeight = if (compact) 98.dp else 112.dp
+    val cardShape = RoundedCornerShape(16.dp)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(106.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .height(cardHeight)
+            .wasel3DCard(
+                shape = cardShape,
+                elevation = if (selected) 7.dp else 4.dp,
+                topColor = if (selected) Color(0xFFFFEFE0) else Color(0xFFFFF9EE),
+                bottomColor = if (selected) Color(0xFFF5D5B2) else Color(0xFFEDE0C8),
+                borderTop = if (selected) Color(0xFFFFB266) else Color(0xFFFFFDF6),
+                borderBottom = if (selected) WaselBrandColors.BrandOrange else Color(0xFFC9AE89),
+            )
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) WaselBrandColors.BrandPeach else Color.White,
-        shadowElevation = if (selected) 3.dp else 1.5.dp,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 0.75.dp,
-            color = if (selected) WaselBrandColors.BrandOrange else Color(0xFFECECEE),
-        ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 10.dp),
+                .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = if (compact) 5.dp else 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            GlossyOrangeIcon(
-                icon = icon,
-                contentDescription = label,
-                size = 44.dp,
-            )
-            Spacer(Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (resolvedImage != null) {
+                    Image(
+                        painter = painterResource(id = resolvedImage),
+                        contentDescription = label,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
+                    )
+                } else {
+                    GlossyOrangeIcon(
+                        icon = icon,
+                        contentDescription = label,
+                        size = if (compact) 36.dp else 44.dp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                 color = if (selected) WaselBrandColors.BrandOrangeDeep else WaselBrandColors.Ink,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                fontSize = if (compact) 11.sp else 12.5.sp,
                 lineHeight = 14.sp,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -403,7 +656,7 @@ fun WaselSectionTitle(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
@@ -412,12 +665,12 @@ fun WaselSectionTitle(
             )
             Box(
                 modifier = Modifier
-                    .width(46.dp)
+                    .width(72.dp)
                     .height(3.5.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(WaselBrandColors.BrandOrange, Color(0xFFFFB07C)),
+                            colors = listOf(Color(0xFFFF7A00), Color(0xFFFFC18A), Color.Transparent),
                         ),
                     ),
             )
@@ -438,12 +691,29 @@ fun WaselPillBottomBar(
     applyNavigationBarsPadding: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = Color.White,
-        shadowElevation = 10.dp,
-        border = BorderStroke(0.75.dp, Color(0xFFECECEE)),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+    val barShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 14.dp,
+                shape = barShape,
+                ambientColor = Color(0xFF8C6239).copy(alpha = 0.25f),
+                spotColor = Color(0xFF6B4728).copy(alpha = 0.35f),
+            )
+            .clip(barShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFFF8EC), Color(0xFFE7D6BC)),
+                ),
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFFFDF6), Color(0xFFC8AC86)),
+                ),
+                shape = barShape,
+            ),
     ) {
         Row(
             modifier = Modifier
@@ -455,66 +725,69 @@ fun WaselPillBottomBar(
         ) {
             items.forEachIndexed { idx, item ->
                 val selected = selectedIndex == idx
-                val textTint = if (selected) WaselBrandColors.BrandOrange else Color(0xFF5A6169)
-                val iconTint = if (selected) Color.White else Color(0xFF6B7280)
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 56.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .heightIn(min = 58.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .then(
+                            if (selected) {
+                                Modifier
+                                    .shadow(7.dp, RoundedCornerShape(18.dp), spotColor = WaselBrandColors.BrandOrange.copy(alpha = 0.48f))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color(0xFFFF962E),
+                                                Color(0xFFFF5E00),
+                                                Color(0xFFD94600),
+                                            ),
+                                        ),
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(Color.White.copy(alpha = 0.65f), Color(0xFF9C3200).copy(alpha = 0.35f)),
+                                        ),
+                                        shape = RoundedCornerShape(18.dp),
+                                    )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = false, radius = 30.dp),
+                            indication = ripple(bounded = true, color = if (selected) Color(0xFFFFFBF4) else WaselBrandColors.BrandOrange),
                             onClick = { onSelect(idx) },
                         )
+                        .padding(vertical = 6.dp)
                         .testTag(item.testTag),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Box(contentAlignment = Alignment.TopEnd) {
-                        Box(
+                        Icon(
+                            imageVector = if (selected) item.activeIcon else item.icon,
+                            contentDescription = item.label,
+                            tint = if (selected) Color(0xFFFFFBF4) else WaselBrandColors.Muted,
                             modifier = Modifier
-                                .height(32.dp)
-                                .width(if (selected) 56.dp else 44.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .then(
-                                    if (selected) {
-                                        Modifier.background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(
-                                                    WaselBrandColors.BrandOrangeBright,
-                                                    WaselBrandColors.BrandOrangeDeep,
-                                                ),
-                                            ),
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (selected) item.activeIcon else item.icon,
-                                contentDescription = item.label,
-                                tint = iconTint,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
+                                .padding(horizontal = 6.dp)
+                                .size(24.dp),
+                        )
                         if (item.badgeCount > 0) {
                             Box(
                                 modifier = Modifier
-                                    .offset(x = 2.dp, y = (-3).dp)
+                                    .offset(x = 4.dp, y = (-4).dp)
                                     .clip(CircleShape)
-                                    .background(WaselBrandColors.BrandOrange)
+                                    .background(if (selected) Color(0xFFFFB020) else Color(0xFFFF5200))
                                     .padding(horizontal = 5.dp, vertical = 1.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = if (item.badgeCount > 99) "99+" else "${item.badgeCount}",
-                                    color = Color.White,
+                                    color = Color(0xFFFFFBF4),
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.ExtraBold,
                                     lineHeight = 12.sp,
                                 )
                             }
@@ -524,8 +797,8 @@ fun WaselPillBottomBar(
                     Text(
                         text = item.label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = textTint,
-                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                        color = if (selected) Color(0xFFFFFBF4) else WaselBrandColors.Muted,
+                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

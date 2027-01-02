@@ -53,14 +53,15 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
 
-      - name: Build Release APK & AAB (:app)
+      - name: Build Release APKs & AABs (All 5 Apps)
         if: ${{ secrets.KEYSTORE_BASE64 != '' }}
         env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew :app:assembleRelease :app:bundleRelease
+          ./gradlew :app:assembleRelease :app:bundleRelease :customer:assembleRelease :customer:bundleRelease :merchant:assembleRelease :merchant:bundleRelease :driver:assembleRelease :driver:bundleRelease :admin:assembleRelease :admin:bundleRelease
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
@@ -73,6 +74,15 @@ jobs:
             driver/build/outputs/apk/debug/*.apk
             admin/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
+            customer/build/outputs/apk/release/*.apk
+            merchant/build/outputs/apk/release/*.apk
+            driver/build/outputs/apk/release/*.apk
+            admin/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
+            customer/build/outputs/bundle/release/*.aab
+            merchant/build/outputs/bundle/release/*.aab
+            driver/build/outputs/bundle/release/*.aab
+            admin/build/outputs/bundle/release/*.aab
             app/build/reports/tests/testDebugUnitTest/
             core/build/reports/tests/testDebugUnitTest/
+

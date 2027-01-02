@@ -568,3 +568,77 @@ test("auth profile/refresh, store detail, nearby driver routing, order detail, a
   assert.equal(notifsAfter.data.notifications[0].read_flag, 1);
 });
 
+test("arrived-store step, approaching alert (once), and driver payout lifecycle", async () => {
+  const env = createEnv();
+  const boot = await reqJson(env, "POST", "/v1/auth/bootstrap-admin", {
+    name: "Root", email: "admin@payout.test", password: "Password!1", secret: env.ADMIN_BOOTSTRAP_SECRET,
+  });
+  assert.equal(boot.status, 201, JSON.stringify(boot.data));
+  const adminToken = (await reqJson(env, "POST", "/v1/auth/login", { email: "admin@payout.test", password: "Password!1" })).data.token;
+  assert.ok(adminToken);
+
+  const cust = await reqJson(env, "POST", "/v1/auth/register", { name: "Omar", email: "omar@payout.test", phone: "01001", password: "Password!1", role: "CUSTOMER" });
+  const merch = await reqJson(env, "POST", "/v1/auth/register", { name: "Chef", email: "chef@payout.test", password: "Password!1", role: "MERCHANT" });
+  const drv = await reqJson(env, "POST", "/v1/auth/register", { name: "Kareem", email: "kareem@payout.test", password: "Password!1", role: "DRIVER", payoutAccount: "INSTAPAY-0100" });
+
+  await reqJson(env, "PATCH", `/v1/admin/drivers/${drv.data.user.id}`, { approvalStatus: "APPROVED" }, adminToken);
+  const st = await reqJson(env, "POST", "/v1/merchant/stores", { nameAr: "برجر واصل", address: "المعادي", latitude: 29.96, longitude: 31.26 }, merch.data.token);
+  await reqJson(env, "PATCH", `/v1/admin/stores/${st.data.id}`, { status: "APPROVED" }, adminToken);
+  const prod = await reqJson(env, "POST", `/v1/merchant/stores/${st.data.id}/products`, { nameAr: "وجبة برجر", price: 120 }, merch.data.token);
+
+  const ord = await reqJson(env, "POST", "/v1/orders", {
+    storeId: st.data.id,
+    items: [{ productId: prod.data.id, qty: 1 }],
+    deliveryAddress: "دجلة 10",
+    customerPhone: "01001",
+    customerLat: 29.97,
+    customerLng: 31.27,
+  }, cust.data.token);
+  assert.equal(ord.status, 201, JSON.stringify(ord.data));
+  const orderId = ord.data.order.id;
+
+  await reqJson(env, "POST", `/v1/orders/${orderId}/accept`, { prepMinutes: 15 }, merch.data.token);
+  await reqJson(env, "POST", `/v1/orders/${orderId}/ready`, {}, merch.data.token);
+  await reqJson(env, "POST", `/v1/orders/${orderId}/claim`, {}, drv.data.token);
+
+  // RBAC: customer cannot call arrived-store
+  assert.equal((await reqJson(env, "POST", `/v1/orders/${orderId}/arrived-store`, {}, cust.data.token)).status, 403);
+  const arrived = await reqJson(env, "POST", `/v1/orders/${orderId}/arrived-store`, {}, drv.data.token);
+  assert.equal(arrived.status, 200);
+  assert.equal(arrived.data.status, "ARRIVED_AT_STORE");
+
+  await reqJson(env, "POST", `/v1/orders/${orderId}/pickup`, {}, drv.data.token);
+  await reqJson(env, "POST", `/v1/orders/${orderId}/on-the-way`, {}, drv.data.token);
+
+  // Approaching alert triggered once when <= 0.5 km
+  await reqJson(env, "POST", "/v1/driver/location", { lat: 29.971, lng: 31.271, orderId }, drv.data.token);
+  await reqJson(env, "POST", "/v1/driver/location", { lat: 29.9705, lng: 31.2705, orderId }, drv.data.token);
+  const tracking = await reqJson(env, "GET", `/v1/orders/${orderId}/tracking`, undefined, cust.data.token);
+  const approachingEvents = tracking.data.history.filter((h) => h.status === "APPROACHING_CUSTOMER");
+  assert.equal(approachingEvents.length, 1);
+
+  await reqJson(env, "POST", `/v1/orders/${orderId}/deliver`, {}, drv.data.token);
+
+  // Payout RBAC & balance enforcement
+  assert.equal((await reqJson(env, "POST", "/v1/driver/payouts", { amount: 5 }, cust.data.token)).status, 403);
+  const earningsBefore = await reqJson(env, "GET", "/v1/driver/earnings", undefined, drv.data.token);
+  const balance = earningsBefore.data.summary.unsettled_balance;
+  assert.ok(balance > 0);
+  assert.equal((await reqJson(env, "POST", "/v1/driver/payouts", { amount: balance + 10 }, drv.data.token)).status, 409);
+
+  const payoutReq = await reqJson(env, "POST", "/v1/driver/payouts", { amount: balance, note: "تحويل أسبوعي" }, drv.data.token);
+  assert.equal(payoutReq.status, 201);
+  const payoutId = payoutReq.data.payout.id;
+
+  // Duplicate withdrawal exceeding remaining available balance must fail
+  assert.equal((await reqJson(env, "POST", "/v1/driver/payouts", { amount: 1 }, drv.data.token)).status, 409);
+
+  // Admin approves and marks PAID -> deducts unsettled_balance
+  const adminPayouts = await reqJson(env, "GET", "/v1/admin/payouts", undefined, adminToken);
+  assert.equal(adminPayouts.status, 200);
+  assert.equal(adminPayouts.data.payouts.length, 1);
+  const paidRes = await reqJson(env, "PATCH", `/v1/admin/payouts/${payoutId}`, { status: "PAID", note: "تم التحويل" }, adminToken);
+  assert.equal(paidRes.status, 200);
+  const earningsAfter = await reqJson(env, "GET", "/v1/driver/earnings", undefined, drv.data.token);
+  assert.equal(earningsAfter.data.summary.unsettled_balance, 0);
+});

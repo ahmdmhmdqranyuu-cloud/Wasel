@@ -186,6 +186,19 @@ class MerchantViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun selectStore(store: StoreDto) {
+        _state.update { it.copy(selectedStore = store) }
+        viewModelScope.launch {
+            runCatching {
+                requireApi().getMerchantProducts(store.id).products
+            }.onSuccess { prods ->
+                _state.update { it.copy(products = prods) }
+            }.onFailure { err ->
+                _state.update { it.copy(errorMessage = WaselApiClient.extractErrorMessage(err)) }
+            }
+        }
+    }
+
     fun updateStoreStatus(storeId: String, openNow: Boolean, openHours: String) {
         viewModelScope.launch {
             runCatching {
@@ -195,6 +208,36 @@ class MerchantViewModel(app: Application) : AndroidViewModel(app) {
                 refreshAll()
             }.onFailure { err ->
                 _state.update { it.copy(errorMessage = WaselApiClient.extractErrorMessage(err)) }
+            }
+        }
+    }
+
+    fun updateStoreProfile(
+        storeId: String,
+        nameAr: String,
+        descriptionAr: String,
+        phone: String,
+        openHours: String,
+        openNow: Boolean,
+    ) {
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching {
+                requireApi().updateStore(
+                    storeId,
+                    UpdateStoreRequest(
+                        nameAr = nameAr.trim().ifBlank { null },
+                        descriptionAr = descriptionAr.trim(),
+                        phone = phone.trim().ifBlank { null },
+                        openHours = openHours.trim().ifBlank { null },
+                        openNow = openNow,
+                    ),
+                )
+            }.onSuccess {
+                _state.update { it.copy(isLoading = false, infoMessage = "تم تحديث بيانات المتجر بنجاح.") }
+                refreshAll()
+            }.onFailure { err ->
+                _state.update { it.copy(isLoading = false, errorMessage = WaselApiClient.extractErrorMessage(err)) }
             }
         }
     }
@@ -281,12 +324,32 @@ class MerchantViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun adjustProductStock(product: ProductDto, delta: Int) {
+        val nextStock = (product.stock + delta).coerceAtLeast(0)
+        viewModelScope.launch {
+            runCatching {
+                requireApi().updateProduct(
+                    product.id,
+                    UpdateProductRequest(
+                        stock = nextStock,
+                        available = if (nextStock == 0) false else product.isAvailable,
+                    ),
+                )
+            }.onSuccess {
+                refreshAll()
+            }.onFailure { err ->
+                _state.update { it.copy(errorMessage = WaselApiClient.extractErrorMessage(err)) }
+            }
+        }
+    }
+
     fun updateProduct(
         productId: String,
         nameAr: String,
         price: Double,
         originalPrice: Double,
         stock: Int,
+        imageUrl: String? = null,
     ) {
         viewModelScope.launch {
             runCatching {
@@ -297,10 +360,11 @@ class MerchantViewModel(app: Application) : AndroidViewModel(app) {
                         price = price,
                         originalPrice = originalPrice.coerceAtLeast(0.0),
                         stock = stock.coerceAtLeast(0),
+                        imageUrl = imageUrl?.takeIf { it.isNotBlank() },
                     ),
                 )
             }.onSuccess {
-                _state.update { it.copy(infoMessage = "تم تحديث بيانات المنتج والمخزون.") }
+                _state.update { it.copy(lastUploadedImageUrl = "", infoMessage = "تم تحديث بيانات المنتج والمخزون.") }
                 refreshAll()
             }.onFailure { err -> _state.update { it.copy(errorMessage = WaselApiClient.extractErrorMessage(err)) } }
         }

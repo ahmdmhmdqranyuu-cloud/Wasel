@@ -175,6 +175,7 @@ fun AdminLoginScreen(
 fun AdminOverviewTab(
     state: AdminUiState,
     onSettleLedger: (String) -> Unit,
+    onUpdatePayout: (String, String) -> Unit = { _, _ -> },
 ) {
     val ov = state.overview
     LazyColumn(
@@ -217,6 +218,62 @@ fun AdminOverviewTab(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 MetricCard("المستخدمين", "${ov.users}", modifier = Modifier.weight(1f))
                 MetricCard("الطلبات النشطة", "${ov.activeOrders}", WaselBrandColors.Warning, modifier = Modifier.weight(1f))
+            }
+        }
+        if (state.payouts.isNotEmpty()) {
+            item {
+                Text("طلبات سحب أرباح المندوبين (${state.payouts.size})", style = MaterialTheme.typography.titleMedium)
+            }
+            items(state.payouts, key = { "payout_${it.id}" }) { payout ->
+                Card(
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text(payout.driverName.ifBlank { "مندوب #${payout.driverId.takeLast(5)}" }, style = MaterialTheme.typography.labelLarge)
+                                Text(payout.payoutAccount, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            AdminBadge(
+                                label = GeoUtils.payoutStatusLabelAr(payout.status),
+                                color = when (payout.status) {
+                                    "PAID" -> WaselBrandColors.Success
+                                    "REJECTED" -> WaselBrandColors.Danger
+                                    else -> WaselBrandColors.Warning
+                                },
+                            )
+                        }
+                        Text(
+                            "المبلغ المطلوب: ${GeoUtils.formatCurrency(payout.amount)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = WaselBrandColors.AdminPrimary,
+                        )
+                        if (payout.status in setOf("PENDING", "APPROVED")) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                if (payout.status == "PENDING") {
+                                    OutlinedButton(
+                                        onClick = { onUpdatePayout(payout.id, "APPROVED") },
+                                        modifier = Modifier.weight(1f).testTag("approve_payout_${payout.id}"),
+                                    ) { Text("اعتماد") }
+                                }
+                                Button(
+                                    onClick = { onUpdatePayout(payout.id, "PAID") },
+                                    modifier = Modifier.weight(1f).testTag("pay_payout_${payout.id}"),
+                                ) { Text("تم التحويل") }
+                                OutlinedButton(
+                                    onClick = { onUpdatePayout(payout.id, "REJECTED") },
+                                    modifier = Modifier.weight(0.8f).testTag("reject_payout_${payout.id}"),
+                                ) { Text("رفض") }
+                            }
+                        }
+                    }
+                }
             }
         }
         item {

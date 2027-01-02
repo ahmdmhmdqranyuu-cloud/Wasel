@@ -667,6 +667,57 @@ class LocalMarketplaceViewModel(
         _products.update { list -> list.map { if (it.id == productId) it.copy(available = available) else it } }
     }
 
+    fun updateStoreDetails(
+        storeId: String,
+        nameAr: String,
+        descriptionAr: String,
+        phone: String,
+        address: String,
+        deliveryFee: Double,
+        minOrder: Double,
+        estimatedMinutes: Long,
+        deliveryType: String,
+    ) {
+        _stores.update { list ->
+            list.map {
+                if (it.id == storeId) it.copy(
+                    nameAr = nameAr.trim().ifBlank { it.nameAr },
+                    nameEn = nameAr.trim().ifBlank { it.nameEn },
+                    descriptionAr = descriptionAr.trim(),
+                    phone = phone.trim(),
+                    address = address.trim().ifBlank { it.address },
+                    deliveryFee = deliveryFee.coerceAtLeast(0.0),
+                    minOrder = minOrder.coerceAtLeast(0.0),
+                    estimatedMinutes = estimatedMinutes.coerceIn(5L, 240L),
+                    deliveryType = deliveryType,
+                ) else it
+            }
+        }
+        _message.value = "تم تحديث بيانات المتجر وإعدادات التوصيل بنجاح"
+    }
+
+    fun adjustProductStock(productId: String, delta: Long) {
+        _products.update { list ->
+            list.map {
+                if (it.id == productId) {
+                    val nextStock = (it.stock + delta).coerceAtLeast(0L)
+                    it.copy(stock = nextStock, available = if (nextStock == 0L) false else it.available)
+                } else it
+            }
+        }
+    }
+
+    fun duplicateProduct(productId: String) {
+        val src = _products.value.firstOrNull { it.id == productId } ?: return
+        val copy = src.copy(
+            id = "prod_${System.currentTimeMillis()}",
+            nameAr = "${src.nameAr} (نسخة)",
+            nameEn = "${src.nameEn} (Copy)",
+        )
+        _products.update { listOf(copy) + it }
+        _message.value = "تم نسخ المنتج «${src.nameAr}»"
+    }
+
     fun deleteProduct(productId: String) {
         _products.update { list -> list.filterNot { it.id == productId } }
         _cart.update { list -> list.filterNot { it.product.id == productId } }

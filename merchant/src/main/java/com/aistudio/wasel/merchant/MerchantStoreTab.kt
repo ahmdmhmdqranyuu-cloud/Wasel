@@ -19,10 +19,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.AlertDialog
@@ -58,6 +60,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
 import com.aistudio.wasel.core.model.ProductDto
 import com.aistudio.wasel.core.ui.components.EmptyStateCard
 import com.aistudio.wasel.core.ui.components.MetricCard
@@ -69,17 +74,26 @@ import com.aistudio.wasel.core.util.GeoUtils
 fun MerchantStoreAndProductsTab(
     state: MerchantUiState,
     vm: MerchantViewModel,
+    initialShowAdd: Boolean = false,
+    initialFilter: String = "ALL",
+    onConsumedInitialTrigger: () -> Unit = {},
 ) {
     val store = state.selectedStore
     var showCreateStore by remember { mutableStateOf(false) }
+    var showEditStoreProfile by remember { mutableStateOf(false) }
     var storeName by remember { mutableStateOf("") }
     var storeAddress by remember { mutableStateOf("") }
     var storePhone by remember { mutableStateOf("") }
     var storeHours by remember { mutableStateOf("09:00 - 23:00") }
 
     var productSearch by remember { mutableStateOf("") }
-    var inventoryFilter by remember { mutableStateOf("ALL") }
-    var showAddProduct by remember { mutableStateOf(false) }
+    var inventoryFilter by remember { mutableStateOf(initialFilter) }
+    var showAddProduct by remember { mutableStateOf(initialShowAdd) }
+    LaunchedEffect(initialShowAdd, initialFilter) {
+        if (initialShowAdd) showAddProduct = true
+        if (initialFilter != "ALL") inventoryFilter = initialFilter
+        if (initialShowAdd || initialFilter != "ALL") onConsumedInitialTrigger()
+    }
     var prodName by remember { mutableStateOf("") }
     var prodPrice by remember { mutableStateOf("") }
     var prodOriginalPrice by remember { mutableStateOf("") }
@@ -138,6 +152,13 @@ fun MerchantStoreAndProductsTab(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    OutlinedButton(
+                        onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = "تغيير الصورة")
+                        Text(if (state.lastUploadedImageUrl.isNotBlank()) "  تم رفع صورة جديدة ✓" else "  تغيير صورة المنتج")
+                    }
                 }
             },
             confirmButton = {
@@ -147,7 +168,7 @@ fun MerchantStoreAndProductsTab(
                         val orig = editOriginalPriceValue.toDoubleOrNull() ?: 0.0
                         val st = editStockValue.toIntOrNull() ?: target.stock
                         if (p != null && p > 0) {
-                            vm.updateProduct(target.id, editName, p, orig, st)
+                            vm.updateProduct(target.id, editName, p, orig, st, state.lastUploadedImageUrl.ifBlank { null })
                             editingProduct = null
                         }
                     },
@@ -155,6 +176,35 @@ fun MerchantStoreAndProductsTab(
                 ) { Text("حفظ التعديلات") }
             },
             dismissButton = { TextButton(onClick = { editingProduct = null }) { Text("إلغاء") } },
+        )
+    }
+
+    if (showEditStoreProfile && store != null) {
+        var sName by remember(store.id) { mutableStateOf(store.nameAr) }
+        var sDesc by remember(store.id) { mutableStateOf(store.descriptionAr) }
+        var sPhone by remember(store.id) { mutableStateOf(store.phone) }
+        var sHours by remember(store.id) { mutableStateOf(store.openHours) }
+        AlertDialog(
+            onDismissRequest = { showEditStoreProfile = false },
+            title = { Text("تعديل بيانات المتجر") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = sName, onValueChange = { sName = it }, label = { Text("اسم المتجر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = sDesc, onValueChange = { sDesc = it }, label = { Text("وصف النشاط") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = sPhone, onValueChange = { sPhone = it }, label = { Text("رقم هاتف المتجر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = sHours, onValueChange = { sHours = it }, label = { Text("ساعات العمل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.updateStoreProfile(store.id, sName, sDesc, sPhone, sHours, store.isOpen)
+                        showEditStoreProfile = false
+                    },
+                    modifier = Modifier.testTag("save_store_profile_button"),
+                ) { Text("حفظ البيانات") }
+            },
+            dismissButton = { TextButton(onClick = { showEditStoreProfile = false }) { Text("إلغاء") } },
         )
     }
 
@@ -243,7 +293,7 @@ fun MerchantStoreAndProductsTab(
                             .fillMaxWidth()
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(WaselBrandColors.MerchantPrimary, Color(0xFF3B82F6)),
+                                    listOf(WaselBrandColors.BrandOrangeBright, WaselBrandColors.BrandOrangeDeep),
                                 ),
                             )
                             .padding(16.dp),
@@ -253,9 +303,9 @@ fun MerchantStoreAndProductsTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column {
-                                Text(store.nameAr, style = MaterialTheme.typography.titleLarge, color = Color.White)
-                                Text(store.address, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(store.nameAr, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                                Text(store.address, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.9f))
                             }
                             StatusPill(store.status)
                         }
@@ -280,8 +330,16 @@ fun MerchantStoreAndProductsTab(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        OutlinedButton(onClick = { vm.updateStoreStatus(store.id, store.isOpen, hoursDraft) }) {
-                            Text("حفظ ساعات العمل")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { vm.updateStoreStatus(store.id, store.isOpen, hoursDraft) }) {
+                                Text("حفظ الساعات")
+                            }
+                            OutlinedButton(
+                                onClick = { showEditStoreProfile = true },
+                                modifier = Modifier.testTag("edit_store_profile_button"),
+                            ) {
+                                Text("تعديل بيانات المتجر")
+                            }
                         }
                     }
                 }
@@ -412,70 +470,103 @@ fun MerchantStoreAndProductsTab(
             }
         } else {
             items(filteredProducts, key = { it.id }) { prod ->
+                val discountPct = if (prod.originalPrice > prod.price && prod.originalPrice > 0.0) {
+                    (((prod.originalPrice - prod.price) / prod.originalPrice) * 100.0).toInt()
+                } else 0
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    border = BorderStroke(1.dp, if (prod.stock <= 5) Color(0xFFF59E0B) else MaterialTheme.colorScheme.outline),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (prod.imageUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = prod.imageUrl,
-                                contentDescription = prod.nameAr,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(prod.nameAr, style = MaterialTheme.typography.titleMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(GeoUtils.formatCurrency(prod.price), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                if (prod.originalPrice > prod.price) {
-                                    Text(
-                                        GeoUtils.formatCurrency(prod.originalPrice),
-                                        style = MaterialTheme.typography.labelSmall.copy(textDecoration = TextDecoration.LineThrough),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (prod.imageUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = prod.imageUrl,
+                                    contentDescription = prod.nameAr,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(10.dp)),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(prod.nameAr, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
+                                    if (discountPct > 0) {
+                                        Surface(color = Color(0xFFDC2626), shape = RoundedCornerShape(6.dp)) {
+                                            Text(
+                                                "خصم $discountPct%",
+                                                color = Color.White,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                            )
+                                        }
+                                    }
                                 }
-                                if (prod.stock <= 5) {
-                                    Surface(color = Color(0xFFFFF4E5), shape = RoundedCornerShape(6.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(GeoUtils.formatCurrency(prod.price), style = MaterialTheme.typography.labelLarge, color = WaselBrandColors.BrandOrange)
+                                    if (prod.originalPrice > prod.price) {
                                         Text(
-                                            "مخزون (${prod.stock})",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = WaselBrandColors.Warning,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            GeoUtils.formatCurrency(prod.originalPrice),
+                                            style = MaterialTheme.typography.labelSmall.copy(textDecoration = TextDecoration.LineThrough),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                } else {
-                                    Text("مخزون: ${prod.stock}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
+                            Switch(checked = prod.isAvailable, onCheckedChange = { vm.toggleProductAvailability(prod) })
                         }
-                        Switch(checked = prod.isAvailable, onCheckedChange = { vm.toggleProductAvailability(prod) })
-                        IconButton(
-                            onClick = {
-                                editingProduct = prod
-                                editName = prod.nameAr
-                                editPriceValue = prod.price.toString()
-                                editOriginalPriceValue = if (prod.originalPrice > 0) prod.originalPrice.toString() else ""
-                                editStockValue = prod.stock.toString()
-                            },
-                            modifier = Modifier.testTag("edit_product_${prod.id}"),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "تعديل المنتج والمخزون")
-                        }
-                        IconButton(
-                            onClick = { deleteTarget = prod },
-                            modifier = Modifier.testTag("delete_product_${prod.id}"),
-                        ) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "حذف المنتج", tint = WaselBrandColors.Danger)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("المخزون:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                IconButton(
+                                    onClick = { vm.adjustProductStock(prod, -1) },
+                                    modifier = Modifier.minimumInteractiveComponentSize().testTag("stock_dec_${prod.id}"),
+                                ) {
+                                    Icon(Icons.Rounded.Remove, contentDescription = "إنقاص المخزون", modifier = Modifier.size(18.dp))
+                                }
+                                Text(
+                                    "${prod.stock}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (prod.stock <= 5) WaselBrandColors.Warning else WaselBrandColors.Ink,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                                IconButton(
+                                    onClick = { vm.adjustProductStock(prod, 1) },
+                                    modifier = Modifier.minimumInteractiveComponentSize().testTag("stock_inc_${prod.id}"),
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = "زيادة المخزون", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        editingProduct = prod
+                                        editName = prod.nameAr
+                                        editPriceValue = prod.price.toString()
+                                        editOriginalPriceValue = if (prod.originalPrice > 0) prod.originalPrice.toString() else ""
+                                        editStockValue = prod.stock.toString()
+                                    },
+                                    modifier = Modifier.testTag("edit_product_${prod.id}"),
+                                ) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = "تعديل المنتج والمخزون", tint = WaselBrandColors.BrandOrange)
+                                }
+                                IconButton(
+                                    onClick = { deleteTarget = prod },
+                                    modifier = Modifier.testTag("delete_product_${prod.id}"),
+                                ) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "حذف المنتج", tint = WaselBrandColors.Danger)
+                                }
+                            }
                         }
                     }
                 }
